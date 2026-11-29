@@ -10,3 +10,9 @@ user_pref("browser.newtabpage.activity-stream.showSponsoredTopSites", false);
 user_pref("sidebar.revamp", true);
 user_pref("sidebar.verticalTabs", true);
 user_pref("sidebar.visibility", "expand-on-hover");
+// keep sign-ins: LibreWolf deletes cookies and site data on every close by default; the cache still goes.
+// For the stricter way, untick this in Settings and allow only some sites under Manage Exceptions.
+user_pref("privacy.clearOnShutdown_v2.cookiesAndStorage", false);
+user_pref("privacy.clearOnShutdown.cookies", false);
+user_pref("privacy.clearOnShutdown.offlineApps", false);
+user_pref("privacy.clearOnShutdown.sessions", false);
