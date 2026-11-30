@@ -5,6 +5,7 @@
   nook-feed srv        SRV // HOMELAB  (ping, or TCP connect for host:port)
   nook-feed cal        CAL // NEXT     (CalDAV, e.g. Nextcloud; password from the keyring)
   nook-feed cal --setup                store the CalDAV password in the keyring
+  nook-feed mensa      MENSA // X      (Studierendenwerk Bielefeld: Mensa X at the university, cached 1 h)
   nook-feed conf                       the editable settings as JSON (weather place, hosts, calendar)
   nook-feed set SECTION KEY [VALUE]    write one setting, e.g. set srv nas 192.168.1.10
   nook-feed unset SECTION KEY          remove one, e.g. unset srv nas
@@ -17,6 +18,7 @@ Only the Python standard library is used.
 import base64
 import configparser
 import datetime as dt
+import html.parser
 import json
 import os
 import re
@@ -250,9 +252,125 @@ def cal():
     out({"ok": True, "events": events[:8]})
 
 
+# ── mensa (Studierendenwerk Bielefeld) ─────────────────────────────────────────
+# OpenMensa has no menus for Bielefeld, so this reads the Studierendenwerk's own page. Without a
+# form post it shows Mensa X (Universitätsstraße 24), the university's main canteen, Mon–Fri.
+MENSA_URL = "https://www.studierendenwerk-bielefeld.de/essen-trinken/speiseplan"
+MENSA_CLOSES = dt.time(14, 30)                  # after this, show the next day
+MENSA_PRICES = {"students": 0, "staff": 1, "guests": 2}
+# marking labels → short tag; the first one found names the dish's kind
+MENSA_KINDS = [("vegan", "vegan"), ("vegetarisch", "veggie"), ("fisch", "fisch"), ("geflügel", "geflügel"),
+               ("rind", "rind"), ("schwein", "schwein"), ("lamm", "lamm"), ("wild", "wild")]
+
+
+class MensaPage(html.parser.HTMLParser):
+    """Days → items from the menu page.
+
+    Each `div.menuDay[data-selector=YYYYMMDD]` holds `div.menuItem` blocks: main dishes
+    (`menuItem--mainmenu`, one headline) and side dishes (`menuItem--sidedish`, a list of labels:
+    soups, sides). The detail modals repeat everything and are skipped.
+    """
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.days, self.item, self.field, self.buf = [], None, None, ""
+        self.depth = 0          # open divs
+        self.skip = None        # the depth at which a modal started
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        cls = (a.get("class") or "").split()
+        if tag == "div":
+            self.depth += 1
+            if self.skip is None and "modal" in cls:
+                self.skip = self.depth
+        if self.skip is not None:
+            return
+        if tag == "div" and "menuDay" in cls:
+            self.days.append({"date": a.get("data-selector", ""), "items": []})
+            self.item = None
+        elif tag == "div" and "menuItem" in cls and self.days:
+            self.item = {"side": "menuItem--sidedish" in cls, "head": "", "labels": [], "marks": [], "prices": []}
+            self.days[-1]["items"].append(self.item)
+        elif self.item is not None:
+            for c, f in (("menuItem__headline", "head"), ("menuItem__sidedish__label", "labels"),
+                         ("menuItem__marking__label", "marks"), ("menuItem__price__value", "prices")):
+                if c in cls:
+                    self.field, self.buf = f, ""
+
+    def handle_endtag(self, tag):
+        if tag == "div":
+            if self.skip is not None and self.depth == self.skip:
+                self.skip = None
+            self.depth -= 1
+            return
+        if self.field and self.skip is None and tag in ("h3", "span", "figcaption"):
+            text = " ".join(self.buf.split())
+            if self.field == "head":
+                self.item["head"] = self.item["head"] or text
+            elif text:
+                self.item[self.field].append(text)
+            self.field = None
+
+    def handle_data(self, data):
+        if self.field and self.skip is None:
+            self.buf += data
+
+
+def mensa_kind(marks):
+    """Name a dish's kind from its marking labels: vegan, veggie, fisch, rind … or ""."""
+    low = [m.lower() for m in marks]
+    for key, short in MENSA_KINDS:
+        if any(key in m for m in low):
+            return short
+    return ""
+
+
+def mensa():
+    c = conf()
+    if not c.has_section("mensa"):
+        return out({"ok": False, "error": f"no [mensa] in {CONF}"})
+    which = MENSA_PRICES.get(c.get("mensa", "price", fallback="students").strip().lower(), 0)
+    CACHE.mkdir(parents=True, exist_ok=True)
+    cache = CACHE / "mensa.html"
+    if not cache.exists() or time.time() - cache.stat().st_mtime > 3600:
+        req = urllib.request.Request(MENSA_URL, headers={**UA, "Accept-Language": "de"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            body = r.read()
+        tmp = cache.with_suffix(".tmp")
+        tmp.write_bytes(body)
+        tmp.replace(cache)
+    page = MensaPage()
+    page.feed(cache.read_text(encoding="utf-8", errors="replace"))
+
+    now = dt.datetime.now()
+    first = now.date() if now.time() < MENSA_CLOSES else now.date() + dt.timedelta(days=1)
+    day = next((d for d in page.days if d["items"] and d["date"] >= first.strftime("%Y%m%d")), None)
+    if day is None:
+        return out({"ok": True, "place": "mensa x", "date": "", "dishes": [], "soup": "", "sides": []})
+
+    def price(item):
+        p = item["prices"]
+        return p[which] if len(p) > which else (p[0] if p else "")
+
+    dishes, soup, sides = [], "", []
+    for it in day["items"]:
+        head = it["head"].lower()
+        if not it["side"]:
+            if it["head"] and not head.startswith("mensa "):   # "Mensa Buffet", "Mensa Salat" … are no dishes
+                dishes.append({"name": it["head"], "kind": mensa_kind(it["marks"]), "price": price(it)})
+        elif "suppe" in head or "eintopf" in head:
+            soup = next((x for x in it["labels"] if not x.lower().endswith(" klein")), "")
+        elif "beilage" in head:
+            sides = it["labels"]
+    date = dt.datetime.strptime(day["date"], "%Y%m%d").date().isoformat()
+    out({"ok": True, "place": "mensa x", "date": date, "dishes": dishes, "soup": soup, "sides": sides})
+
+
 # ── editing widgets.conf (the control center's nook tab) ─────────────────────
 # Line-based so the comments in the file survive; configparser would drop them.
-EDITABLE = {"weather": {"location", "lang"}, "srv": None, "cal": {"url", "user", "calendars", "days"}}
+EDITABLE = {"weather": {"location", "lang"}, "srv": None, "cal": {"url", "user", "calendars", "days"},
+            "mensa": {"price"}}
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,31}")
 HOST = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,252}(:\d{1,5})?")
 
@@ -270,6 +388,8 @@ def check(section, key, value):
         sys.exit(f"unknown key {key!r} in [{section}] (have: {', '.join(sorted(keys))})")
     if value is not None and any(ch in value for ch in "\n\r#;"):
         sys.exit("a value can't contain line breaks, '#' or ';'")
+    if section == "mensa" and value is not None and value.lower() not in MENSA_PRICES:
+        sys.exit(f"price is one of: {', '.join(MENSA_PRICES)}")
 
 
 def edit(section, key, value=None):
@@ -312,6 +432,7 @@ def show_conf():
         "srv": [{"name": k, "host": v.strip()} for k, v in (c["srv"].items() if c.has_section("srv") else [])],
         "cal": {"url": get("cal", "url"), "user": get("cal", "user"), "calendars": get("cal", "calendars"),
                 "days": get("cal", "days", "7")},
+        "mensa": {"on": c.has_section("mensa"), "price": get("mensa", "price", "students")},
     })
 
 
@@ -332,6 +453,7 @@ if __name__ == "__main__":
         elif cmd == "srv": srv()
         elif cmd == "cal" and "--setup" in sys.argv: setup()
         elif cmd == "cal": cal()
+        elif cmd == "mensa": mensa()
         elif cmd == "conf": show_conf()
         elif cmd == "set" and len(sys.argv) in (4, 5):
             edit(sys.argv[2], sys.argv[3], sys.argv[4].strip() if len(sys.argv) == 5 else "")

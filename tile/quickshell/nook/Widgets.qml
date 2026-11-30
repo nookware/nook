@@ -1,6 +1,6 @@
 // Desktop widgets on the bottom layer, stacked top-right on every screen:
 //   A: TIME // LOCAL (NOOK shadow-block digits) · SYS // LIVE (cpu/ram/disk/gpu/vram bars, net) · NOW // PLAYING
-//   B: WX // OUTSIDE · SRV // HOMELAB · CAL // NEXT · PROC // TOP   (Feeds.qml, bin/nook-feed)
+//   B: WX // OUTSIDE · SRV // HOMELAB · CAL // NEXT · MENSA // X · PROC // TOP   (Feeds.qml, bin/nook-feed)
 // Landscape screens get A and B side by side, portrait screens one column.
 import Quickshell
 import Quickshell.Wayland
@@ -48,12 +48,18 @@ Scope {
     readonly property bool showSrv: Settings.shown("widget.srv") && (Feeds.srv.hosts ?? []).length > 0
     readonly property bool showCal: Settings.shown("widget.cal")
         && (Feeds.cal.ok === true || (Feeds.cal.error ?? "").indexOf("no [cal]") < 0)
+    readonly property bool showMensa: Settings.shown("widget.mensa")
+        && (Feeds.mensa.ok === true || (Feeds.mensa.error ?? "").indexOf("no [mensa]") < 0)
     readonly property bool showProc: Settings.shown("widget.proc")
     readonly property bool colA: showTime || showSys || showMedia
-    readonly property bool colB: showWeather || showSrv || showCal || showProc
+    readonly property bool colB: showWeather || showSrv || showCal || showMensa || showProc
 
     // weather hue names from nook-feed → Theme colours
     function hue(n) { return Theme[n] ?? Theme.muted }
+    // a dish's kind from nook-feed mensa → its hue: plants green-ish, fish blue, meat stays quiet
+    function dishHue(kind) {
+        return kind === "vegan" ? Theme.aqua : kind === "veggie" ? Theme.gold : kind === "fisch" ? Theme.blue : Theme.muted;
+    }
     // "today", "tmrw", or the weekday
     function dayLabel(ts) {
         const d = new Date(ts * 1000), n = clock.date;
@@ -410,6 +416,69 @@ Scope {
                                     elide: Text.ElideRight
                                 }
                             }
+                        }
+                    }
+
+                    Panel {
+                        id: mensaPanel
+                        readonly property var m: Feeds.mensa
+                        // "2026-11-30" → that day's midnight, local time
+                        readonly property real day: {
+                            const p = (m.date ?? "").split("-").map(Number);
+                            return p.length === 3 ? new Date(p[0], p[1] - 1, p[2]).getTime() / 1000 : 0;
+                        }
+                        visible: root.showMensa
+                        title: "MENSA // X"
+                        status: day ? root.dayLabel(day) : ""
+                        statusHue: day && root.dayLabel(day) === "today" ? Theme.red : Theme.muted
+                        Mono {
+                            visible: mensaPanel.m.ok !== true
+                            Layout.fillWidth: true
+                            text: "[!!] " + (mensaPanel.m.error ?? "")
+                            color: Theme.orange
+                            wrapMode: Text.Wrap
+                        }
+                        Mono {
+                            visible: mensaPanel.m.ok === true && (mensaPanel.m.dishes ?? []).length === 0
+                            text: "no menu this week"
+                            color: Theme.faint
+                        }
+                        Repeater {
+                            model: mensaPanel.m.dishes ?? []
+                            RowLayout {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Mono {
+                                    Layout.alignment: Qt.AlignTop
+                                    text: (modelData.kind || "·").padEnd(8, " ")
+                                    color: root.dishHue(modelData.kind)
+                                }
+                                Mono {
+                                    Layout.fillWidth: true
+                                    Layout.alignment: Qt.AlignTop
+                                    text: modelData.name
+                                    color: Theme.ink
+                                    wrapMode: Text.Wrap
+                                    maximumLineCount: 2
+                                    elide: Text.ElideRight
+                                }
+                                Mono { Layout.alignment: Qt.AlignTop; text: modelData.price; color: Theme.muted }
+                            }
+                        }
+                        RowLayout {
+                            visible: (mensaPanel.m.soup ?? "") !== ""
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Mono { text: "suppe   "; color: Theme.amber }
+                            Mono { Layout.fillWidth: true; text: mensaPanel.m.soup ?? ""; color: Theme.ink; elide: Text.ElideRight }
+                        }
+                        Mono {
+                            visible: (mensaPanel.m.sides ?? []).length > 0
+                            Layout.fillWidth: true
+                            text: "+ " + (mensaPanel.m.sides ?? []).slice(0, 4).join(" · ")
+                            color: Theme.faint
+                            wrapMode: Text.Wrap
                         }
                     }
 

@@ -1,4 +1,4 @@
-// Slower data for the desktop widgets: weather, servers, calendar (from bin/nook-feed, which
+// Slower data for the desktop widgets: weather, servers, calendar, mensa (from bin/nook-feed, which
 // reads ~/.config/nook/widgets.conf) and the top processes (ps). Shared by every screen.
 pragma Singleton
 import Quickshell
@@ -13,6 +13,7 @@ Singleton {
     property var srv: ({ ok: false, hosts: [] })
     property var srvHist: ({})        // name → last 24 latencies in ms (-1 = down)
     property var cal: ({ ok: false })
+    property var mensa: ({ ok: false })
     property var procs: []            // [{ pid, name, cpu, mem }]
 
     function parse(text, fallback) {
@@ -66,6 +67,21 @@ Singleton {
     Timer { id: calRetry; interval: 30000; onTriggered: if (Settings.shown("widget.cal")) caldav.running = true }
     function refreshCal() { caldav.running = true }
 
+    // ── mensa, every 30 min (nook-feed caches the page 1 h and picks the day on every call,
+    //    so after closing time it moves on to the next day by itself) ──
+    Process {
+        id: canteen
+        command: [root.feed, "mensa"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.mensa = root.parse(this.text, { ok: false, error: "no data" });
+                if (root.mensa.ok !== true && (root.mensa.error ?? "").indexOf("URLError") >= 0) mensaRetry.restart();
+            }
+        }
+    }
+    Timer { interval: 30 * 60000; running: Settings.shown("widget.mensa"); repeat: true; triggeredOnStart: true; onTriggered: canteen.running = true }
+    Timer { id: mensaRetry; interval: 30000; onTriggered: if (Settings.shown("widget.mensa")) canteen.running = true }
+
     // ── widgets.conf itself, for the control center's nook tab: read with `nook-feed conf`,
     //    changed one key at a time with `nook-feed set|unset`, then the feeds poll again ──
     property var conf: ({ ok: false, srv: [], weather: {} })
@@ -87,6 +103,7 @@ Singleton {
             ping.running = true;
             wx.running = true;
             caldav.running = true;
+            canteen.running = true;
         }
     }
     function next() {
