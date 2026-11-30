@@ -72,7 +72,7 @@ The shell, prompt and command-line tools are the shell part's (`./nook` → shel
   - It reads the binds from `hyprctl binds -j`. Every bind in `nook.lua` with a description
     `"group: label"` shows up there, so `nook.lua` is the only list of keys.
   - Group colours: APPS amber, SETTINGS aqua (control center, net, bluetooth, keyboard), WINDOWS cyan, WORKSPACES blue, SYSTEM red.
-- **Widgets** (`Widgets.qml`), top right. Landscape screens get two columns, portrait screens one:
+- **Widgets** (`Widgets.qml`), top right. They sort themselves by what matters now: each gets a relevance score (an event within the hour → calendar, lunchtime on weekdays → mensa, a host down → homelab, playing → media, sustained load → sys and top) and they are dealt best-first into two columns of about equal height on landscape screens, one column on portrait screens. The order changes when the ranking does and every 10 min, not on every small change:
   - `TIME // LOCAL` in the `NOOK` banner's shadow-block font (`███╗`), one fire → ice hue per row, and the ISO week.
   - `SYS // LIVE` with cpu / ram / disk `[████░░]` bars, net as a blue sparkline, and the CPU temperature. With an NVIDIA card also gpu and vram bars, a load sparkline, temperature, watts and fan (`nvidia-smi`).
   - `NOW // PLAYING` (MPRIS) with `[◀◀] [ ▮▮ ] [▶▶]`.

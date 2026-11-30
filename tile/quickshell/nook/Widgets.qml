@@ -1,7 +1,11 @@
 // Desktop widgets on the bottom layer, stacked top-right on every screen:
 //   A: TIME // LOCAL (NOOK shadow-block digits) · SYS // LIVE (cpu/ram/disk/gpu/vram bars, net) · NOW // PLAYING
 //   B: WX // OUTSIDE · SRV // HOMELAB · CAL // NEXT · MENSA // X · PROC // TOP   (Feeds.qml, bin/nook-feed)
-// Landscape screens get A and B side by side, portrait screens one column.
+// The order follows what matters right now: each widget gets a relevance score (lunch → mensa, an
+// event within the hour → calendar, a host down → homelab, sustained load → sys and top …), and
+// the widgets are dealt by score into two columns of about equal height on landscape screens, one
+// column on portrait screens. It re-sorts when the ranking changes and every 10 min, not on every
+// small change in height, so nothing jumps around.
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Services.Mpris
@@ -51,8 +55,45 @@ Scope {
     readonly property bool showMensa: Settings.shown("widget.mensa")
         && (Feeds.mensa.ok === true || (Feeds.mensa.error ?? "").indexOf("no [mensa]") < 0)
     readonly property bool showProc: Settings.shown("widget.proc")
-    readonly property bool colA: showTime || showSys || showMedia
-    readonly property bool colB: showWeather || showSrv || showCal || showMensa || showProc
+
+    // ── relevance: higher = nearer the top ──
+    readonly property real cpuAvg: {
+        const h = Stats.cpuHist ?? [];
+        return h.length ? h.reduce((a, b) => a + b, 0) / h.length : 0;
+    }
+    function score(key) {
+        const d = clock.date, now = d.getTime() / 1000;
+        const hour = d.getHours() + d.getMinutes() / 60;
+        const weekday = d.getDay() >= 1 && d.getDay() <= 5;
+        switch (key) {
+        case "time":  return 100;
+        case "srv":   return (Feeds.srv.hosts ?? []).some(h => !h.up) ? 95 : 35;
+        case "cal": {
+            const e = (Feeds.cal.events ?? [])[0];
+            if (!e) return Feeds.cal.ok === true ? 15 : 30;       // an error stays visible
+            const wait = e.start - now;
+            return e.start <= now || wait <= 3600 ? 93 : wait <= 6 * 3600 ? 60 : 30;
+        }
+        case "mensa": return Feeds.mensa.ok !== true ? 30
+                           : weekday && hour >= 10.5 && hour < 14.5 ? 90       // lunch
+                           : weekday && hour >= 8 && hour < 10.5 ? 55 : 20;
+        case "sys":   return root.cpuAvg >= 75 || Stats.temp >= 80 ? 88 : 50;
+        case "media": return root.player?.isPlaying ? 85 : 25;
+        case "weather": return (Feeds.weather.next ?? []).slice(0, 3).some(x => x.rain >= 50) ? 70 : 40;
+        case "proc":  return root.cpuAvg >= 60 ? 80 : 15;
+        }
+        return 0;
+    }
+    // the widgets that show, best first (ties keep this order)
+    readonly property var ranked: {
+        const shown = [["time", showTime], ["sys", showSys], ["media", showMedia], ["weather", showWeather],
+                       ["srv", showSrv], ["cal", showCal], ["mensa", showMensa], ["proc", showProc]];
+        return shown.filter(x => x[1]).map(x => x[0])
+                    .map((k, i) => ({ k, i, s: root.score(k) }))
+                    .sort((a, b) => b.s - a.s || a.i - b.i)
+                    .map(x => x.k);
+    }
+    readonly property string rankSig: ranked.join(" ")
 
     // weather hue names from nook-feed → Theme colours
     function hue(n) { return Theme[n] ?? Theme.muted }
@@ -153,10 +194,34 @@ Scope {
             margins { top: 48; right: 56 }
             // landscape: two columns (live + info on the right, the new feeds left of it);
             // portrait: one tall column next to the cheatsheet
-            visible: root.colA || root.colB
-            implicitWidth: portrait || !(root.colA && root.colB) ? root.colW : 2 * root.colW + 16
+            visible: root.ranked.length > 0
+            property bool twoCols: false
+            implicitWidth: twoCols ? 2 * root.colW + 16 : root.colW
             implicitHeight: grid.implicitHeight
             color: "transparent"
+
+            // deal the widgets: best first, each into the shorter column (the right one on a tie);
+            // portrait screens, or a single widget, get one column
+            function place() {
+                const panels = { time: timePanel, sys: sysPanel, media: mediaPanel, weather: wxPanel,
+                                 srv: srvPanel, cal: calPanel, mensa: mensaPanel, proc: procPanel };
+                const tall = {};                                   // measured where they are laid out now
+                for (const k in panels) tall[k] = panels[k].implicitHeight;
+                for (const k in panels) panels[k].parent = pool;
+                const two = !win.portrait && root.ranked.length > 1;
+                const h = [0, 0];
+                for (const k of root.ranked) {
+                    const c = two && h[1] < h[0] ? 1 : 0;
+                    panels[k].parent = c === 0 ? colRight : colLeft;
+                    h[c] += tall[k] + 16;
+                }
+                win.twoCols = two;
+            }
+            Connections { target: root; function onRankSigChanged() { win.place() } }
+            onPortraitChanged: place()
+            Timer { interval: 10 * 60000; running: true; repeat: true; onTriggered: win.place() }
+            Component.onCompleted: Qt.callLater(win.place)
+            Item { id: pool; visible: false }
 
             GridLayout {
                 id: grid
@@ -166,14 +231,16 @@ Scope {
                 columnSpacing: 16
                 rowSpacing: 16
 
-                // ── column A: clock, system, media ──
+                // ── the right column (the only one on portrait screens); place() fills both ──
                 ColumnLayout {
-                    visible: root.colA
+                    id: colRight
+                    visible: children.length > 0
                     Layout.preferredWidth: root.colW
                     Layout.alignment: Qt.AlignTop
                     spacing: 16
 
                     Panel {
+                        id: timePanel
                         visible: root.showTime
                         title: "TIME // LOCAL"
                         status: "wk" + root.isoWeek(clock.date)
@@ -206,6 +273,7 @@ Scope {
                     }
 
                     Panel {
+                        id: sysPanel
                         visible: root.showSys
                         title: "SYS // LIVE"
                         status: Stats.temp > 0 ? Stats.temp + "°c" : ""
@@ -245,6 +313,7 @@ Scope {
                     }
 
                     Panel {
+                        id: mediaPanel
                         visible: root.showMedia
                         title: "NOW // PLAYING"
                         status: root.player?.isPlaying ? "▶ playing" : "▮▮ paused"
@@ -279,14 +348,16 @@ Scope {
                     }
                 }
 
-                // ── column B: weather, servers, calendar, processes ──
+                // ── the left column ──
                 ColumnLayout {
-                    visible: root.colB
+                    id: colLeft
+                    visible: win.twoCols && children.length > 0
                     Layout.preferredWidth: root.colW
                     Layout.alignment: Qt.AlignTop
                     spacing: 16
 
                     Panel {
+                        id: wxPanel
                         visible: root.showWeather
                         title: "WX // OUTSIDE"
                         status: Feeds.weather.place ?? ""
@@ -483,6 +554,7 @@ Scope {
                     }
 
                     Panel {
+                        id: procPanel
                         visible: root.showProc
                         title: "PROC // TOP"
                         status: root.armed ? "click again = kill " + root.armed : "click = kill"
