@@ -2,7 +2,7 @@
 """Previews for ./nook's TUI, drawn in truecolor for fzf's preview pane.
 
 usage: preview.py palette NAME          swatches, a bar, a prompt and icons in that palette
-       preview.py desktop plasma|tile   what the desktop looks like (drawn in its palette)
+       preview.py desktop tile          what the desktop looks like (drawn in its palette)
        preview.py shell ITEM            what a shell part does, with an example
        preview.py plan FILE             the summary before installing (FILE: key=value lines)
 """
@@ -83,39 +83,21 @@ def palette(name):
 
 def desktop(kind, pal):
     r = load(pal)["r"]
-    D = lambda s: on(r["bg000"], r["dots"], s)
     out = []
-    if kind == "plasma":
-        out.append(c(r["ink"], " Plasma rice") + c(r["faint"], "  ·  KDE Plasma 6 + Krohnkite tiling"))
-        out.append(c(r["muted"], " floating cocoa/neon taskbar, desktop widgets, key cheat-sheet"))
-        out.append(c(r["muted"], " on the wallpaper, own icons, cursor, window frames, logout screen"))
-        out.append("")
-        w = 46
-        out.append(" " + D("·" * w))
-        out.append(" " + D("· ") + on(r["bg100"], r["focus"], " TIME // LOCAL ") + D(" ") + on(r["bg100"], r["focus"], " KEYS // CHEATSHEET   ") + D("  ·"))
-        out.append(" " + D("· ") + on(r["bg100"], r["accent"], "  ## ##:## ##  ") + D(" ") + on(r["bg100"], r["muted"], " Meta+⏎ terminal      ") + D("  ·"))
-        out.append(" " + D("· ") + on(r["bg100"], r["system"], " SYS // LIVE   ") + D(" ") + on(r["bg100"], r["muted"], " Meta+E files         ") + D("  ·"))
-        out.append(" " + D("· ") + on(r["bg100"], r["dev"], " cpu [████░░]  ") + D(" " * 24) + D("  ·"))
-        out.append(" " + D("·" * 30) + c(r["media"], "N") + c(r["time"], "O") + c(r["dev"], "O") + c(r["net"], "K") + D("·" * 12))
-        out.append(" " + on(r["bg100"], r["session"], " ⬡λ ") + on(r["bg100"], r["muted"], " ▣ ▣ ▣ ▣   ")
-                   + on(r["bg100"], r["accent"], " 16:34 ") + on(r["bg100"], r["faint"], " fri 09.10   ") + on(r["bg100"], r["muted"], " ⌂ ♪ ▲ ^  "))
-        out.append("")
-        out.append(c(r["faint"], " needs a Plasma session: started from Hyprland it runs at the next Plasma login"))
-    else:
-        out.append(c(r["ink"], " nook-tile") + c(r["faint"], "  ·  Hyprland 0.57 + Quickshell"))
-        out.append(c(r["muted"], " tiling with a rotating neon border, floating bar, hack-menu launcher,"))
-        out.append(c(r["muted"], " control center (sound, wifi, bt), cheatsheet on the wallpaper, gaming"))
-        out.append("")
-        b = lambda s, col: on(r["bg200"], col, s)
-        out.append(" " + c(r["focus"], "┏" + "━" * 24 + "┓") + " " + c(r["line"], "┌" + "─" * 17 + "┐"))
-        out.append(" " + c(r["focus"], "┃") + b(" kitty — ~/proj        ", r["focus"]) + c(r["accent"], "┃") + " " + c(r["line"], "│") + b(" btop            ", r["system"]) + c(r["line"], "│"))
-        out.append(" " + c(r["focus"], "┃") + b(" λ ~/ > nook          ", r["dev"]) + b(" ", r["ink"]) + c(r["accent"], "┃") + " " + c(r["line"], "│") + b(" cpu ⣀⣤⣶⣿       ", r["system"]) + c(r["line"], "│"))
-        out.append(" " + c(r["accent"], "┗" + "━" * 24 + "┛") + " " + c(r["line"], "└" + "─" * 17 + "┘"))
-        out.append(" " + on(r["accent"], r["bg100"], " λ nook ") + on(r["bg100"], r["focus"], " ▬▬ ■ ■ ")
-                   + on(r["bg100"], r["accent"], " 15:23 ") + on(r["bg100"], r["muted"], " sa 08.11 ")
-                   + on(r["bg100"], r["net"], " net ▂▄▆ ") + on(r["accent"], r["bg100"], " ⏻ "))
-        out.append("")
-        out.append(c(r["faint"], " Fedora/Nobara 44+ or Ubuntu 26.04+ (Hyprland ≥ 0.57 from COPR / PPA)"))
+    out.append(c(r["ink"], " nook-tile") + c(r["faint"], "  ·  Hyprland 0.57 + Quickshell"))
+    out.append(c(r["muted"], " tiling with a rotating neon border, floating bar, hack-menu launcher,"))
+    out.append(c(r["muted"], " control center (sound, wifi, bt), cheatsheet on the wallpaper, gaming"))
+    out.append("")
+    b = lambda s, col: on(r["bg200"], col, s)
+    out.append(" " + c(r["focus"], "┏" + "━" * 24 + "┓") + " " + c(r["line"], "┌" + "─" * 17 + "┐"))
+    out.append(" " + c(r["focus"], "┃") + b(" kitty — ~/proj        ", r["focus"]) + c(r["accent"], "┃") + " " + c(r["line"], "│") + b(" btop            ", r["system"]) + c(r["line"], "│"))
+    out.append(" " + c(r["focus"], "┃") + b(" λ ~/ > nook          ", r["dev"]) + b(" ", r["ink"]) + c(r["accent"], "┃") + " " + c(r["line"], "│") + b(" cpu ⣀⣤⣶⣿       ", r["system"]) + c(r["line"], "│"))
+    out.append(" " + c(r["accent"], "┗" + "━" * 24 + "┛") + " " + c(r["line"], "└" + "─" * 17 + "┘"))
+    out.append(" " + on(r["accent"], r["bg100"], " λ nook ") + on(r["bg100"], r["focus"], " ▬▬ ■ ■ ")
+               + on(r["bg100"], r["accent"], " 15:23 ") + on(r["bg100"], r["muted"], " sa 08.11 ")
+               + on(r["bg100"], r["net"], " net ▂▄▆ ") + on(r["accent"], r["bg100"], " ⏻ "))
+    out.append("")
+    out.append(c(r["faint"], " Fedora/Nobara 44+ or Ubuntu 26.04+ (Hyprland ≥ 0.57 from COPR / PPA)"))
     return "\n".join(out)
 
 
@@ -132,7 +114,7 @@ SHELL = {
     "fd": ("fd", "fast find; feeds fzf's Ctrl+T and Alt+C", "fd conf → every *conf* path"),
     "ripgrep": ("ripgrep", "rg: fast grep with smart case and palette colours", "rg TODO"),
     "fzf": ("fzf", "Ctrl+R history, Ctrl+T files, Alt+C dirs, in the palette", "Ctrl+R → λ fuzzy history"),
-    "fastfetch": ("fastfetch", "system info once per new nook terminal", "the λ (Plasma) or the neon block λ (tile)"),
+    "fastfetch": ("fastfetch", "system info once per new nook terminal", "the neon block λ"),
     "btop": ("btop", "system monitor with the nook theme", "SUPER ⇧ ⏎ in nook-tile"),
     "cava": ("cava", "audio visualiser bars in the palette", ""),
     "git": ("git colours", "status, branch and diff colours; git lg, git st, git last", "git lg → one-line graph"),
@@ -162,7 +144,6 @@ def plan(path, pal):
     row = lambda k, v, col: c(r["faint"], f" {k:<10}") + c(col, v)
     yes = lambda k: kv.get(k) == "1"
     out = [c(r["ink"], " what ./nook will do"), ""]
-    out.append(row("plasma", f"yes · {kv.get('plasma_palette')}" if yes("plasma") else "no", r["focus"] if yes("plasma") else r["faint"]))
     out.append(row("tile", f"yes · {kv.get('tile_palette')}" if yes("tile") else "no", r["focus"] if yes("tile") else r["faint"]))
     out.append(row("shell", (f"{kv.get('shell_palette')} · " + kv.get("shell", "").replace(",", " ")) if yes("shell_on") else "no", r["focus"] if yes("shell_on") else r["faint"]))
     out.append(row("login", f"yes · {kv.get('login_palette')}" if yes("login") else "no", r["focus"] if yes("login") else r["faint"]))

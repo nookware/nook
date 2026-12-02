@@ -43,23 +43,6 @@ distro_family() {
 kwrite() { kwriteconfig6 "$@" 2>/dev/null || kwriteconfig5 "$@"; }
 kread()  { kreadconfig6 "$@" 2>/dev/null || kreadconfig5 "$@"; }
 
-plasma_eval() {
-  local js=$1
-  if have qdbus6; then qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$js"
-  elif have qdbus; then qdbus org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$js"
-  else
-    # gdbus parses each argument as GVariant text, which mangles JavaScript, so hand it a quoted
-    # string literal. It prints a GVariant tuple, ('…',), and nothing when plasmashell isn't
-    # answering (e.g. mid-restart), so fail like qdbus would instead of handing Python "".
-    local out
-    out=$(gdbus call --session --dest org.kde.plasmashell --object-path /PlasmaShell \
-            --method org.kde.PlasmaShell.evaluateScript \
-            "$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1], ensure_ascii=False))' "$js")") || return 1
-    [ -n "$out" ] || return 1
-    python3 -c 'import ast,sys; print(ast.literal_eval(sys.argv[1])[0], end="")' "$out"
-  fi
-}
-
 # Best installed monospace family: plain JetBrains Mono, then the Nerd Font build.
 mono_font() {
   local fams
@@ -68,15 +51,6 @@ mono_font() {
   elif grep -qx 'JetBrainsMono Nerd Font' <<<"$fams"; then echo 'JetBrainsMono Nerd Font'
   elif grep -qx 'JetBrainsMono Nerd Font Mono' <<<"$fams"; then echo 'JetBrainsMono Nerd Font Mono'
   else echo 'Monospace'; fi
-}
-
-# One line per Plasma desktop: "<containment id> <screen> <x> <y> <width> <height>".
-# Plasma reports logical geometry with rotation applied, so a 90° monitor comes out as 1440x2560.
-# Screen 0 is the primary one (it gets the taskbar).
-screens() {
-  plasma_eval 'desktops().forEach(function (d) { var g = screenGeometry(d.screen);
-    print(d.id + " " + d.screen + " " + g.x + " " + g.y + " " + g.width + " " + g.height + "\n"); });' |
-    awk 'NF == 6 && $2 >= 0' | sort -k2,2n
 }
 
 # Copy a file into the current backup dir (once per run), keeping its path under $HOME.

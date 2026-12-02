@@ -378,13 +378,12 @@ CHROMIUM = ("brave", "chrome", "chromium", "vivaldi")
 
 
 def nook_palette():
-    """the palette of the desktop this runs in: tile's under Hyprland, else Plasma's"""
+    """nook-tile's palette"""
     try:
         conf = (STATE / "nook.conf").read_text()
     except OSError:
         conf = ""
-    key = "tile_palette" if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") else "plasma_palette"
-    m = re.search(rf'^(?:declare -x )?{key}="?([\w-]+)"?$', conf, re.M)
+    m = re.search(r'^(?:declare -x )?tile_palette="?([\w-]+)"?$', conf, re.M)
     return m[1] if m else "haver"
 
 

@@ -1,6 +1,6 @@
 # Every package a nook part can install, one per line, so ./nook can offer each one on its own.
 # Columns (tab separated): id · parts · on · what it is for · fedora · debian · arch · suse
-#   parts  which parts want it: plasma, tile.<part> (tile.hypr, tile.shell …), shell.<tool>
+#   parts  which parts want it: tile.<part> (tile.hypr, tile.shell …), shell.<tool>
 #          (shell.zoxide …: one switch per tool in ./nook → shell), several with commas
 #   on     1 = picked by default when its part is picked, 0 = offered but off
 #   names  the distro's package name(s), space separated; - = not there (install by hand);
@@ -12,14 +12,14 @@
 hyprland	tile.hypr	1	the compositor, 0.57 or newer	hyprland	hyprland	-	-
 portal	tile.hypr	1	screen sharing and file pickers in apps	xdg-desktop-portal-hyprland	xdg-desktop-portal-hyprland	-	-
 polkit	tile.hypr	1	password prompts when an app needs admin rights	hyprpolkitagent	hyprpolkitagent	-	-
-python3	tile.hypr,plasma	1	runs the nook helpers and generators	python3	python3	python	python3
-curl	tile.hypr,plasma	1	fetches fonts and the weather	curl	curl	curl	curl
+python3	tile.hypr	1	runs the nook helpers and generators	python3	python3	python	python3
+curl	tile.hypr	1	fetches fonts and the weather	curl	curl	curl	curl
 quickshell	tile.shell	1	bar, launcher, control center, desktop widgets	quickshell	qml6-module-qtquick qml6-module-qtqml qml6-module-qtqml-models qml6-module-qtqml-workerscript qml6-module-qtquick-effects qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qtquick-templates qml6-module-qtquick-controls libqt6svg6 qt6-wayland @quickshell	-	-
 playerctl	tile.shell	1	media keys and the player in the bar	playerctl	playerctl	playerctl	playerctl
 nm-editor	tile.shell	0	the net tab's "settings" button (without it: nmtui in a terminal)	nm-connection-editor	network-manager-gnome	nm-connection-editor	nm-connection-editor
 hyprlock	tile.lock	1	the lock screen	hyprlock	hyprlock	-	-
 hypridle	tile.lock	1	locks and turns the screens off when you are away	hypridle	hypridle	-	-
-kitty	tile.term,plasma	1	the terminal (SUPER ⏎ in tile, Meta+Return in Plasma)	kitty	kitty	kitty	kitty
+kitty	tile.term	1	the terminal (SUPER ⏎)	kitty	kitty	kitty	kitty
 btop	tile.term,shell.btop	1	system monitor (SUPER ⇧ ⏎)	btop	btop	btop	btop
 mako	tile.notify	1	notifications	mako	mako-notifier	mako	mako
 qt6ct	tile.look	1	Qt apps (Dolphin …) in the palette	qt6ct	qt6ct	qt6ct	qt6ct
@@ -29,16 +29,11 @@ satty	tile.tools	1	edit screenshots: arrows, text, blur, crop (Ubuntu: the Flatp
 wl-clipboard	tile.tools	1	screenshots and the launcher to the clipboard	wl-clipboard	wl-clipboard	wl-clipboard	wl-clipboard
 clipman	tile.tools	1	keeps what you copied after the app you copied from closes	clipman	clipman	clipman	-
 dolphin	tile.tools	1	the file manager (SUPER E)	dolphin	dolphin	dolphin	dolphin
-jetbrains-mono	tile.look,plasma	1	JetBrains Mono, the font of everything	jetbrains-mono-fonts-all	fonts-jetbrains-mono	ttf-jetbrains-mono	jetbrains-mono-fonts
-vt323	tile.look,plasma	1	VT323 pixel font for headings (from Google Fonts)	@vt323	@vt323	@vt323	@vt323
-fzf	plasma,shell.fzf	1	the fuzzy finder behind this menu and the shell's Ctrl+R	fzf	fzf	fzf	fzf
-rsvg	plasma	1	renders the wallpaper with the key cheat-sheet	librsvg2-tools	librsvg2-bin	librsvg	rsvg-convert
-konsole	plasma	1	the fallback terminal (Ctrl+Alt+T)	konsole	konsole	konsole	konsole
-kde-cli-tools	plasma	1	kwriteconfig6 and friends, which apply the theme	kde-cli-tools	kde-cli-tools	-	-
-git	plasma,shell.omz,shell.prompt-nook,shell.prompt-plain,shell.git	1	fetches Krohnkite, themes and oh-my-zsh	git	git	git	git
-figlet	plasma	0	ASCII banners in the terminal	figlet	figlet	figlet	figlet
-lolcat	plasma	0	rainbow colours for them	lolcat	lolcat	lolcat	lolcat
-toilet	plasma	0	more banner fonts	toilet	toilet	toilet	toilet
+jetbrains-mono	tile.look	1	JetBrains Mono, the font of everything	jetbrains-mono-fonts-all	fonts-jetbrains-mono	ttf-jetbrains-mono	jetbrains-mono-fonts
+vt323	tile.look	1	VT323 pixel font for headings (from Google Fonts)	@vt323	@vt323	@vt323	@vt323
+fzf	shell.fzf	1	the fuzzy finder behind this menu and the shell's Ctrl+R	fzf	fzf	fzf	fzf
+rsvg	tile.look	1	renders the login screen's wallpaper	librsvg2-tools	librsvg2-bin	librsvg	rsvg-convert
+git	shell.omz,shell.prompt-nook,shell.prompt-plain,shell.git	1	fetches oh-my-zsh and themes	git	git	git	git
 zsh	shell.zsh	1	the shell the nook terminals start	zsh	zsh	zsh	zsh
 starship	shell.prompt-starship	1	the starship prompt	starship	starship	starship	starship
 zoxide	shell.zoxide	1	cd that learns your folders (cd proj → ~/code/proj)	zoxide	zoxide	zoxide	zoxide

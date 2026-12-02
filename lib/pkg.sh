@@ -4,7 +4,7 @@
 #   pkg_names ID…         this distro's package names for them (@specials included)
 #   pkg_installed ID      true when all of its packages are there
 #   pkg_install ID…       installs them (sudo); @vt323 is downloaded, other @… are left to the caller
-# A PART is plasma, tile.<part>, shell.<tool>, or tile / shell for all of theirs.
+# A PART is tile.<part>, shell.<tool>, or tile / shell for all of theirs.
 
 PKG_TSV="$REPO/lib/packages.tsv"
 
