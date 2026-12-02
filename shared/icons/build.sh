@@ -3,7 +3,7 @@
 # every icon painted in ONE colour chosen by its category.
 #   build_icons.sh cocoa  → ~/.local/share/icons/Nook       (+ Nook-Breeze)
 #   build_icons.sh ramen  → ~/.local/share/icons/Nook-Ramen (+ Nook-Ramen-Breeze), any palettes/<name>.json likewise
-# Used by apply.sh (Plasma) and tile/install.sh (Qt apps under Hyprland). No sudo.
+# Used by tile/install.sh (Qt apps under Hyprland). No sudo.
 set -euo pipefail
 source "$(dirname "$0")/../../lib/lib.sh"
 palette=${1:-cocoa}

@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # λ nook v2 — one script for everything. Run it and pick in the TUI (fzf, with live previews):
-#   plasma   the KDE Plasma 6 rice (Krohnkite tiling, widgets, taskbar, …)      plasma/
 #   tile     Hyprland + Quickshell                                                tile/
 #   shell    zsh, prompt and command-line tools, each one optional               shared/shell/
 #   login    the login screen (SDDM or Plasma Login)                              shared/login/
 #   wled     WLED LED strips: every palette as a glow preset (config/wled.conf)   shared/wled/
 #   packages install what's needed (sudo), each package on its own (lib/packages.tsv)
-# Every part takes any palette (palettes/*.json): cocoa, ramen, … ⏎ on plasma or tile picks
-# its pieces and packages one by one. Afterwards `./nook setup` walks you through the rest.
+# Every part takes any palette (palettes/*.json): cocoa, ramen, … ⏎ on tile picks its pieces
+# and packages one by one. Afterwards `./nook setup` walks you through the rest.
+# The KDE Plasma rice that used to be a part lives on in the stale/plasma branch.
 #
 # Without the TUI:
-#   ./nook install [--plasma] [--tile] [--shell[=a,b,…]] [--login] [--wled] [--palette=NAME]
-#                  [--plasma-palette=…] [--tile-palette=…] [--shell-palette=…] [--login-palette=…]
-#                  [--tile-parts=a,b,…] [--plasma-parts=a,b,…] [--packages=a,b,…] [--no-deps]
+#   ./nook install [--tile] [--shell[=a,b,…]] [--login] [--wled] [--palette=NAME]
+#                  [--tile-palette=…] [--shell-palette=…] [--login-palette=…]
+#                  [--tile-parts=a,b,…] [--packages=a,b,…] [--no-deps]
 #   ./nook setup [STEP…]     screens, keyboard, widgets, shell, browser, session, wled: asks, you pick
 #   ./nook palette NAME      switch every installed part to NAME (no packages, no sudo except login)
-#   ./nook uninstall         put the Plasma setup back, remove the login theme and LibreWolf's look
+#   ./nook uninstall         remove the login theme and LibreWolf's look
 #   ./nook help
 set -euo pipefail
 NOOK="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
@@ -25,38 +25,33 @@ VERSION=2
 CONF="$NOOK_STATE/nook.conf"
 SHELL_ALL="zsh omz prompt-nook zoxide eza bat delta fd ripgrep fzf fastfetch btop cava git yazi lazygit tldr direnv dust duf glow opencode"
 TILE_ALL="hypr shell lock look term notify tools browser session"
-PLASMA_ALL="panel widgets shortcuts icons cursor"
 palettes() { ls "$NOOK/palettes"/*.json | xargs -n1 basename | sed 's/\.json$//'; }
 
 # ── choices: last run's, or sensible defaults ───────────────────────────────
-plasma=0 tile=0 shell_on=1 login=1 deps=1 wled=0
-have plasmashell && plasma=1
-have Hyprland || have hyprland && tile=1
-[ "$plasma" = 0 ] && [ "$tile" = 0 ] && tile=1
-plasma_palette=$(cat "$NOOK_STATE/palette" 2>/dev/null || echo cocoa)
-[ "$plasma_palette" = pastel ] && plasma_palette=cocoa
+tile=1 shell_on=1 login=1 deps=1 wled=0
 tile_palette=$(cat "$NOOK_STATE/tile-palette" 2>/dev/null || echo ramen)
 shell_palette=$(cat "$NOOK_STATE/shell-palette" 2>/dev/null || echo "$tile_palette")
 login_palette=$(cat "$NOOK_STATE/login-palette" 2>/dev/null || echo "$tile_palette")
 shell="$SHELL_ALL"
-tile_parts=$TILE_ALL plasma_parts=$PLASMA_ALL
+tile_parts=$TILE_ALL
 pkg_off="" pkg_extra=""      # packages switched off from their part's usual set / switched on beyond it
 # shellcheck disable=SC1090
 [ -f "$CONF" ] && . "$CONF"
+unset plasma plasma_palette plasma_parts   # an older nook.conf still has the Plasma part's choices
 
 save() {
   mkdir -p "$NOOK_STATE"
-  declare -p plasma tile shell_on login deps wled plasma_palette tile_palette shell_palette login_palette shell \
-    tile_parts plasma_parts pkg_off pkg_extra \
+  declare -p tile shell_on login deps wled tile_palette shell_palette login_palette shell \
+    tile_parts pkg_off pkg_extra \
     | sed 's/^declare -- //' > "$CONF"
 }
 
-# ── packages: each part's usual ones, minus what you switched off, plus what you switched on ──
+# ── packages: tile's usual ones, minus what you switched off, plus what you switched on ──
 in_list() { [[ " $2 " == *" $1 "* ]]; }
-part_spec() {  # plasma | tile → the parts lib/packages.tsv knows them by
-  if [ "$1" = plasma ]; then echo plasma; else for p in $tile_parts; do printf 'tile.%s ' "$p"; done; fi
+part_spec() {  # tile → the parts lib/packages.tsv knows them by
+  for p in $tile_parts; do printf 'tile.%s ' "$p"; done
 }
-chosen_pkgs() {  # plasma | tile
+chosen_pkgs() {  # tile
   local id on _d
   while IFS=$'\t' read -r id on _d; do
     if { [ "$on" = 1 ] && ! in_list "$id" "$pkg_off"; } || in_list "$id" "$pkg_extra"; then echo "$id"; fi
@@ -71,38 +66,14 @@ pkg_toggle() {  # ID DEFAULT_ON
   pkg_off=$(xargs <<<"$pkg_off"); pkg_extra=$(xargs <<<"$pkg_extra")
 }
 
-plasma_flags() { local p; for p in $PLASMA_ALL; do in_list "$p" "$plasma_parts" || printf ' --no-%s' "$p"; done; }
-
 # ── the work ────────────────────────────────────────────────────────────────
 commands() {  # one command per line, what `install` runs
-  local nd="" pnope; [ "$deps" = 1 ] || nd=" --no-deps"
-  pnope=$(plasma_flags)
-  [ "$plasma" = 1 ] && [ "$deps" = 1 ] && echo "plasma/deps.sh --packages=$(chosen_pkgs plasma)"
-  if [ "$plasma" = 1 ]; then
-    if pgrep -x plasmashell >/dev/null; then echo "plasma/apply.sh --palette=$plasma_palette$pnope"
-    else echo "plasma/apply.sh --palette=$plasma_palette$pnope   # at the next Plasma login"; fi
-  fi
+  local nd=""; [ "$deps" = 1 ] || nd=" --no-deps"
   [ "$tile" = 1 ] && echo "tile/install.sh --palette=$tile_palette --parts=$(tr ' ' ',' <<<"$tile_parts") --packages=$(chosen_pkgs tile) --no-login$nd"
   [ "$shell_on" = 1 ] && echo "shared/shell/install.sh --palette=$shell_palette --with=$(tr ' ' ',' <<<"$shell")$nd"
   [ "$login" = 1 ] && [ "$deps" = 1 ] && echo "shared/login/login.sh --palette=$login_palette"
   [ "$wled" = 1 ] && echo "shared/wled/wled.py"
   true
-}
-
-# Plasma's apply.sh switches Plasma live, so it needs a Plasma session; from anywhere else it is
-# queued as a one-shot autostart for the next Plasma login.
-plasma_later() {
-  mkdir -p "$XDG_CONFIG_HOME/autostart"
-  cat > "$XDG_CONFIG_HOME/autostart/nook-apply-once.desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Name=nook: apply the Plasma rice once
-Exec=sh -c '"$NOOK/plasma/apply.sh" --palette=$plasma_palette$(plasma_flags) > "$NOOK_STATE/apply-once.log" 2>&1; rm -f "$XDG_CONFIG_HOME/autostart/nook-apply-once.desktop"'
-OnlyShowIn=KDE;
-NoDisplay=true
-X-KDE-autostart-phase=2
-EOF
-  ok "Plasma rice queued: it applies itself at the next Plasma login (log: ${NOOK_STATE/#$HOME/~}/apply-once.log)"
 }
 
 run_all() {
@@ -111,7 +82,6 @@ run_all() {
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     printf '\n%sλ %s%s\n' "$c_mint" "$line" "$c_off"
-    if [[ $line == *"# at the next Plasma login"* ]]; then plasma_later; continue; fi
     # shellcheck disable=SC2086
     (cd "$NOOK" && eval "./$line") || failed+=("$line")
   done < <(commands)
@@ -148,7 +118,6 @@ FZF=(fzf --ansi --layout=reverse --border=rounded --info=hidden --no-sort --cycl
 
 menu_lines() {
   local s; s=$(sed 's/prompt-//' <<<"$shell")
-  printf 'plasma\t%s plasma    %s\n' "$(mark $plasma)" "$(dim "KDE rice · $plasma_palette · $(wc -w <<<"$plasma_parts")/$(wc -w <<<"$PLASMA_ALL") parts · $(chosen_pkgs plasma | tr ',' '\n' | grep -c .) packages")"
   printf 'tile\t%s tile      %s\n' "$(mark $tile)" "$(dim "Hyprland · $tile_palette · $(wc -w <<<"$tile_parts")/$(wc -w <<<"$TILE_ALL") parts · $(chosen_pkgs tile | tr ',' '\n' | grep -c .) packages")"
   printf 'shell\t%s shell     %s\n' "$(mark $shell_on)" "$(dim "$shell_palette · $s")"
   printf 'login\t%s login     %s\n' "$(mark $login)" "$(dim "login screen · $login_palette")"
@@ -164,7 +133,6 @@ menu_lines() {
 # preview pane: called back by fzf as `nook __preview <key>`
 preview() {
   case "$1" in
-    plasma) python3 -I "$NOOK/lib/preview.py" desktop plasma "$plasma_palette" ;;
     tile)   python3 -I "$NOOK/lib/preview.py" desktop tile "$tile_palette" ;;
     shell)  python3 -I "$NOOK/lib/preview.py" palette "$shell_palette" | sed -n '1,2p;22,28p'
             printf '\n'; dim " parts:"; printf '\n'
@@ -173,10 +141,8 @@ preview() {
             printf '\n SDDM: the nook greeter (block clock, launcher-style card, the bar)\n Plasma Login: the palette'"'"'s colours, Nook-Pixel cursor, a wallpaper\n with the glowing NOOK sign. Needs packages (sudo) to be on.\n' ;;
     wled)   printf ' every palette as a WLED custom palette (nine hues, fire → ice)\n and a glow preset "nook · <palette>" (slots 20, 21, …):\n the whole strip in that gradient, drifting slowly.\n\n devices: config/wled.conf   (find them: shared/wled/wled.py --scan)\n your own presets stay; presets.json is backed up first.\n the LEDs only change when you pick a preset.\n\n'
             grep '|' "$NOOK/config/wled.conf" | sed 's/^/  /' ;;
-    deps)   printf ' install the packages each part needs (sudo).\n ⏎ on plasma or tile picks them one by one:\n\n'
-            for w in plasma tile; do
-              printf '  %-7s %s\n' "$w:" "$(chosen_pkgs $w | tr ',' ' ' | fold -s -w 46 | sed '2,$s/^/          /')"
-            done
+    deps)   printf ' install the packages each part needs (sudo).\n ⏎ on tile picks them one by one:\n\n'
+            printf '  %-7s %s\n' "tile:" "$(chosen_pkgs tile | tr ',' ' ' | fold -s -w 46 | sed '2,$s/^/          /')"
             printf '  %-7s %s\n' "shell:" "$(pkg_default $(for t in $shell; do echo "shell.$t"; done) | paste -sd' ' | fold -s -w 46 | sed '2,$s/^/          /')"
             printf '\n off: only configs and themes, no sudo, no login screen\n' ;;
     setup)  printf ' walks you through what nook can'"'"'t guess, one question at a time;\n every step can be skipped:\n\n'
@@ -189,8 +155,8 @@ preview() {
             printf ' here: %s\n' "$(pkg_names "$id" | paste -sd' ')"
             pkg_installed "$id" && printf ' installed\n' || printf ' not installed yet\n' ;;
     all)    python3 -I "$NOOK/lib/preview.py" palette "$tile_palette" ;;
-    install) plan=$(mktemp); { echo "plasma=$plasma"; echo "tile=$tile"; echo "wled=$wled"; echo "shell_on=$shell_on"; echo "login=$login"; echo "deps=$deps"
-             echo "plasma_palette=$plasma_palette"; echo "tile_palette=$tile_palette"; echo "shell_palette=$shell_palette"
+    install) plan=$(mktemp); { echo "tile=$tile"; echo "wled=$wled"; echo "shell_on=$shell_on"; echo "login=$login"; echo "deps=$deps"
+             echo "tile_palette=$tile_palette"; echo "shell_palette=$shell_palette"
              echo "login_palette=$login_palette"; echo "shell=$(tr ' ' ',' <<<"$shell")"; echo "cmds=$(commands | paste -sd ';' | sed 's/;/;;/g')"; } > "$plan"
              python3 -I "$NOOK/lib/preview.py" plan "$plan" "$tile_palette"; rm -f "$plan" ;;
     *) ;;
@@ -207,20 +173,14 @@ part_desc() {
     tile:notify)   echo "notifications (mako)" ;;
     tile:tools)    echo "screenshots, mirroring screens, game mode" ;;
     tile:browser)  echo "your browser tabs in the launcher (nook-tabs + an extension)" ;;
-    tile:session)  echo "systemd target, screen sharing, Plasma's look back after a tile session" ;;
-    plasma:panel)  echo "the taskbar" ;;
-    plasma:widgets) echo "desktop widgets: clock, system, apps on every screen" ;;
-    plasma:shortcuts) echo "global shortcuts (Krohnkite tiling keys …)" ;;
-    plasma:icons)  echo "the palette's icon theme" ;;
-    plasma:cursor) echo "Nook-Pixel cursors" ;;
+    tile:session)  echo "systemd target, screen sharing, Plasma's own icons back after a tile session" ;;
   esac
 }
 
-# ⏎ on plasma or tile: its palette, its parts and its packages, one by one
-pick_parts() {  # plasma | tile
-  local what=$1 all var pv out key sel inst="" id on d m
-  if [ "$what" = tile ]; then all=$TILE_ALL var=tile_parts pv=tile_palette; else all=$PLASMA_ALL var=plasma_parts pv=plasma_palette; fi
-  while IFS=$'\t' read -r id on d; do pkg_installed "$id" && inst+=" $id"; done < <(pkg_rows plasma tile)
+# ⏎ on tile: its palette, its parts and its packages, one by one
+pick_parts() {  # tile
+  local what=$1 all=$TILE_ALL var=tile_parts pv=tile_palette out key sel inst="" id on d m
+  while IFS=$'\t' read -r id on d; do pkg_installed "$id" && inst+=" $id"; done < <(pkg_rows tile)
   while true; do
     save
     out=$(
@@ -310,11 +270,11 @@ tui() {
     case "$(distro_family)" in fedora) sudo dnf install -y fzf ;; debian) sudo apt-get install -y fzf ;;
       arch) sudo pacman -S --needed --noconfirm fzf ;; suse) sudo zypper install -y fzf ;; *) die "install fzf by hand" ;; esac
   }
-  export -f preview commands mark dim chosen_pkgs part_spec in_list plasma_flags part_desc pkg_rows pkg_default pkg_names pkg_installed pkg_has_name pkg_family distro_family have
-  export NOOK PKG_TSV TILE_ALL PLASMA_ALL plasma tile shell_on login deps wled plasma_palette tile_palette shell_palette login_palette shell tile_parts plasma_parts pkg_off pkg_extra
+  export -f preview commands mark dim chosen_pkgs part_spec in_list part_desc pkg_rows pkg_default pkg_names pkg_installed pkg_has_name pkg_family distro_family have
+  export NOOK PKG_TSV TILE_ALL tile shell_on login deps wled tile_palette shell_palette login_palette shell tile_parts pkg_off pkg_extra
   local out key sel
   while true; do
-    export plasma tile shell_on login deps wled plasma_palette tile_palette shell_palette login_palette shell tile_parts plasma_parts pkg_off pkg_extra
+    export tile shell_on login deps wled tile_palette shell_palette login_palette shell tile_parts pkg_off pkg_extra
     out=$(menu_lines | "${FZF[@]}" --expect=space \
             --border-label=" λ nook v$VERSION " \
             --header=$'space: on/off · ⏎: options · ▶ install when ready' \
@@ -323,16 +283,15 @@ tui() {
     case "$key:$sel" in
       *:quit|*:) return 0 ;;
       *:sep) ;;
-      space:plasma) plasma=$((1 - plasma)) ;; space:tile) tile=$((1 - tile)) ;;
+      space:tile) tile=$((1 - tile)) ;;
       space:shell) shell_on=$((1 - shell_on)) ;; space:wled|*:wled) wled=$((1 - wled)) ;; space:login) login=$((1 - login)) ;; space:deps) deps=$((1 - deps)) ;;
-      *:plasma) pick_parts plasma; plasma=1 ;;
       *:tile)   pick_parts tile; tile=1 ;;
       *:setup)  clear; python3 -I "$NOOK/lib/setup.py" $(setup_steps); read -rp "  ⏎ back to the menu " _ ;;
       *:shell)  pick_shell; shell_on=1 ;;
       *:login)  pick_palette login_palette login; login=1 ;;
       *:deps)   deps=$((1 - deps)) ;;
       *:all)    local p=$tile_palette; pick_palette p everything
-                plasma_palette=$p tile_palette=$p shell_palette=$p login_palette=$p ;;
+                tile_palette=$p shell_palette=$p login_palette=$p ;;
       *:install)
         clear
         preview install; echo
@@ -348,40 +307,39 @@ case "${1:-}" in
   ""|tui) tui ;;
   __preview) shift; preview "$@" ;;
   install)
-    shift; plasma=0 tile=0 shell_on=0 login=0 wled=0
+    shift; tile=0 shell_on=0 login=0 wled=0
     for a in "$@"; do
       case "$a" in
-        --plasma) plasma=1 ;; --tile) tile=1 ;; --login) login=1 ;; --wled) wled=1 ;;
+        --plasma|--plasma-*) die "the Plasma part is gone; it lives on in the stale/plasma branch" ;;
+        --tile) tile=1 ;; --login) login=1 ;; --wled) wled=1 ;;
         --shell) shell_on=1 ;; --shell=*) shell_on=1; shell=$(tr ',' ' ' <<<"${a#--shell=}") ;;
-        --palette=*) p=${a#--palette=}; plasma_palette=$p tile_palette=$p shell_palette=$p login_palette=$p ;;
-        --plasma-palette=*) plasma_palette=${a#*=} ;; --tile-palette=*) tile_palette=${a#*=} ;;
+        --palette=*) p=${a#--palette=}; tile_palette=$p shell_palette=$p login_palette=$p ;;
+        --tile-palette=*) tile_palette=${a#*=} ;;
         --shell-palette=*) shell_palette=${a#*=} ;; --login-palette=*) login_palette=${a#*=} ;;
         --tile-parts=*) tile=1; tile_parts=$(tr ',' ' ' <<<"${a#*=}") ;;
-        --plasma-parts=*) plasma=1; plasma_parts=$(tr ',' ' ' <<<"${a#*=}") ;;
         --packages=*) want=" $(tr ',' ' ' <<<"${a#*=}") "; pkg_off="" pkg_extra=""
                       while IFS=$'\t' read -r id on _d; do
                         if [[ $want == *" $id "* ]]; then [ "$on" = 1 ] || pkg_extra+=" $id"
                         else [ "$on" = 0 ] || pkg_off+=" $id"; fi
-                      done < <(pkg_rows plasma tile) ;;
+                      done < <(pkg_rows tile) ;;
         --no-deps) deps=0 ;;
         *) die "unknown option $a (./nook help)" ;;
       esac
     done
-    for p in "$plasma_palette" "$tile_palette" "$shell_palette" "$login_palette"; do
+    for p in "$tile_palette" "$shell_palette" "$login_palette"; do
       [ -f "$NOOK/palettes/$p.json" ] || die "unknown palette $p (have: $(palettes | paste -sd' '))"
     done
-    [ $((plasma + tile + shell_on + login + wled)) -gt 0 ] || die "nothing picked: --plasma, --tile, --shell, --login, --wled"
+    [ $((tile + shell_on + login + wled)) -gt 0 ] || die "nothing picked: --tile, --shell, --login, --wled"
     run_all ;;
   palette)
     p=${2:-}; [ -f "$NOOK/palettes/$p.json" ] || die "usage: ./nook palette NAME   (have: $(palettes | paste -sd' '))"
-    plasma_palette=$p tile_palette=$p shell_palette=$p login_palette=$p deps=0
+    tile_palette=$p shell_palette=$p login_palette=$p deps=0
     run_all
     [ "$login" = 1 ] && "$NOOK/shared/login/login.sh" --palette="$p"
     [ -f "$NOOK_STATE/librewolf-palette" ] && "$NOOK/shared/browser/librewolf.sh" --palette="$p"
     true ;;
   setup) shift; python3 -I "$NOOK/lib/setup.py" "$@" ;;
   uninstall)
-    "$NOOK/plasma/uninstall.sh" || true
     "$NOOK/shared/login/login.sh" --remove || true
     [ -f "$NOOK_STATE/librewolf-palette" ] && { "$NOOK/shared/browser/librewolf.sh" --remove || true; }
     true ;;

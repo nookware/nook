@@ -1,29 +1,41 @@
 #!/usr/bin/env bash
-# Pick the icon theme for the session that is starting. KDE apps read it from kdeglobals, which
-# both sessions share (KConfig has no per-desktop kdeglobals), so:
-#   nook-session-look hyprland  → the tile palette's icons, Nook-Ramen or Nook (nook.lua runs this)
-#   nook-session-look plasma    → Nook, or Nook-Ramen when Plasma itself is Ramen (apply.sh --ramen)
-#                                 (a Plasma-only autostart entry runs this)
-# Colours need no switching: under Hyprland qt6ct hands KDE apps the NookRamen scheme.
+# Swap the icon theme for the session that is starting. KDE apps read it from kdeglobals and GTK
+# apps from gsettings, and both sessions share those (KConfig has no per-desktop kdeglobals), so:
+#   nook-session-look hyprland  → remembers Plasma's own icon themes, then sets the tile palette's
+#                                 icons, Nook-Ramen or Nook (nook.lua runs this)
+#   nook-session-look plasma    → puts the remembered ones back (a Plasma-only autostart entry)
+# Colours need no switching: under Hyprland qt6ct hands KDE apps the palette's colour scheme.
 set -euo pipefail
-state="${XDG_STATE_HOME:-$HOME/.local/state}/nook/palette"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/nook"
+saved="$state/plasma-icons"                       # line 1: kdeglobals, line 2: gsettings
+icons="${XDG_DATA_HOME:-$HOME/.local/share}/icons"
+is_nook() { [[ $1 == Nook || $1 == Nook-* ]]; }
+
+kde_get() { kreadconfig6 --file kdeglobals --group Icons --key Theme 2>/dev/null || true; }
+gtk_get() { command -v gsettings >/dev/null && gsettings get org.gnome.desktop.interface icon-theme 2>/dev/null | tr -d "'" || true; }
+gtk_set() { command -v gsettings >/dev/null && gsettings set org.gnome.desktop.interface icon-theme "$1" 2>/dev/null || true; }
+
 case "${1:-}" in
-  hyprland) [ "$(cat "${state%/palette}/tile-palette" 2>/dev/null || echo ramen)" = ramen ] && want=Nook-Ramen || want=Nook ;;
-  plasma)   [ "$(cat "$state" 2>/dev/null)" = ramen ] && want=Nook-Ramen || want=Nook ;;
+  hyprland)
+    [ "$(cat "$state/tile-palette" 2>/dev/null || echo ramen)" = ramen ] && want=Nook-Ramen || want=Nook
+    [ -d "$icons/$want" ] || exit 0               # theme not built: leave things as they are
+    kde=$(kde_get) gtk=$(gtk_get)
+    if ! is_nook "$kde" || ! is_nook "$gtk"; then  # remember Plasma's, never our own
+      mkdir -p "$state"
+      { read -r k0 && read -r g0; } 2>/dev/null < "$saved" || k0="" g0=""
+      is_nook "$kde" && kde=$k0
+      is_nook "$gtk" && gtk=$g0
+      printf '%s\n%s\n' "$kde" "$gtk" > "$saved"
+    fi
+    [ "$(gtk_get)" = "$want" ] || gtk_set "$want"
+    [ "$(kde_get)" = "$want" ] || kwriteconfig6 --file kdeglobals --group Icons --key Theme "$want" ;;
+  plasma)
+    { read -r kde && read -r gtk; } 2>/dev/null < "$saved" || exit 0
+    [ -n "$gtk" ] && [ "$(gtk_get)" != "$gtk" ] && gtk_set "$gtk"
+    [ -n "$kde" ] && [ "$(kde_get)" != "$kde" ] || exit 0
+    changeicons=$(ls /usr/libexec/plasma-changeicons /usr/lib/*/libexec/plasma-changeicons \
+                     /usr/lib/libexec/plasma-changeicons 2>/dev/null | head -1 || true)
+    if [ -n "$changeicons" ]; then "$changeicons" "$kde" >/dev/null 2>&1   # live, panel included
+    else kwriteconfig6 --file kdeglobals --group Icons --key Theme "$kde"; fi ;;
   *) echo "usage: nook-session-look hyprland|plasma" >&2; exit 2 ;;
 esac
-icons="${XDG_DATA_HOME:-$HOME/.local/share}/icons"
-[ -d "$icons/$want" ] || exit 0                    # theme not built: leave things as they are
-# GTK apps (file dialogs, Signal, Zenity …) read theirs from gsettings, not kdeglobals
-if command -v gsettings >/dev/null && [ "$(gsettings get org.gnome.desktop.interface icon-theme 2>/dev/null)" != "'$want'" ]; then
-  gsettings set org.gnome.desktop.interface icon-theme "$want" 2>/dev/null || true
-fi
-cur=$(kreadconfig6 --file kdeglobals --group Icons --key Theme 2>/dev/null || true)
-[ "$cur" = "$want" ] && exit 0
-changeicons=$(ls /usr/libexec/plasma-changeicons /usr/lib/*/libexec/plasma-changeicons \
-                 /usr/lib/libexec/plasma-changeicons 2>/dev/null | head -1 || true)
-if [ "$1" = plasma ] && [ -n "$changeicons" ]; then
-  "$changeicons" "$want" >/dev/null 2>&1         # Plasma: switch live, panel included
-else
-  kwriteconfig6 --file kdeglobals --group Icons --key Theme "$want"
-fi
