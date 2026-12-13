@@ -316,6 +316,7 @@ fi
 # ── tools: screenshots, screens, game mode ──────────────────────────────────
 if on tools; then
   link "$TILE/bin/nook-gamemode"       "$HOME/.local/bin/nook-gamemode"
+  link "$TILE/bin/nook-immersion"      "$HOME/.local/bin/nook-immersion"
   link "$TILE/bin/nook-shot"           "$HOME/.local/bin/nook-shot"
   link "$TSRC/satty/config.toml"       "$CFG/satty/config.toml"
   link "$TILE/bin/nook-display"        "$HOME/.local/bin/nook-display"

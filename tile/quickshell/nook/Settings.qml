@@ -26,7 +26,10 @@ Singleton {
         { id: "widget.srv",     name: "SRV // HOMELAB", note: "needs hosts" },
         { id: "widget.cal",     name: "CAL // NEXT",    note: "needs CalDAV" },
         { id: "widget.mensa",   name: "MENSA // X",     note: "needs [mensa]" },
-        { id: "widget.proc",    name: "PROC // TOP",    note: "click to kill" }
+        { id: "widget.proc",    name: "PROC // TOP",    note: "click to kill" },
+        { id: "widget.git",     name: "GIT // DIRTY",   note: "repos with changes" },
+        { id: "widget.todo",    name: "TODO // NEXT",   note: "PRs, reviews, tasks" },
+        { id: "widget.vuln",    name: "VULN // HOMELAB", note: "needs [vuln]" }
     ]
     readonly property var desk: [
         { id: "desk.banner",     name: "NOOK banner", note: "on the wallpaper" },

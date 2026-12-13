@@ -1,7 +1,23 @@
 #!/usr/bin/env bash
-# nook-tile game mode (SUPER G): everything that costs frames off — animations, blur, shadows,
-# window dimming, the rotating border, gaps — and back on by reloading nook.lua.
+# nook-tile game mode (SUPER G), cycles through three steps:
+#   1. game mode:  everything that costs frames off — animations, blur, shadows, window dimming,
+#                  the rotating border, gaps
+#   2. + immersion (only if nook-immersion is installed): the other screens dark, room lights
+#                  follow the game screen (bin/nook-immersion)
+#   3. back to normal: immersion off, then nook.lua reloaded
+# `nook-gamemode off` jumps straight back to normal.
 set -euo pipefail
+notify() { notify-send -a nook -u low "$@" 2>/dev/null || true; }
+immersed=${XDG_RUNTIME_DIR:-/tmp}/nook-immersion.on
+
+normal() {
+  [ -e "$immersed" ] && nook-immersion off >/dev/null 2>&1 || true
+  hyprctl reload >/dev/null
+  notify "[~] game mode off" "the Ramen look is back"
+}
+
+[ "${1:-}" = off ] && { normal; exit 0; }
+
 on=$(hyprctl getoption animations.enabled 2>/dev/null | awk '/int|bool/{print $2; exit}')
 if [ "$on" = "1" ] || [ "$on" = "true" ]; then
   hyprctl eval 'hl.config({
@@ -10,8 +26,11 @@ if [ "$on" = "1" ] || [ "$on" = "true" ]; then
                      dim_inactive = false, inactive_opacity = 1.0 },
       general    = { gaps_in = 0, gaps_out = 0, border_size = 1 },
   })' >/dev/null
-  notify-send -a nook -u low "[OK] game mode on" "animations, blur, shadows and gaps off · SUPER G again to restore" 2>/dev/null || true
+  next="SUPER G again: immersion"
+  command -v nook-immersion >/dev/null || next="SUPER G again to restore"
+  notify "[OK] game mode on" "animations, blur, shadows and gaps off · $next"
+elif [ ! -e "$immersed" ] && command -v nook-immersion >/dev/null; then
+  nook-immersion on   # notifies by itself
 else
-  hyprctl reload >/dev/null
-  notify-send -a nook -u low "[~] game mode off" "the Ramen look is back" 2>/dev/null || true
+  normal
 fi
