@@ -2,8 +2,8 @@
 # nook-tile game mode (SUPER G), cycles through three steps:
 #   1. game mode:  everything that costs frames off — animations, blur, shadows, window dimming,
 #                  the rotating border, gaps
-#   2. + immersion (only if nook-immersion is installed): the other screens dark, room lights
-#                  follow the game screen (bin/nook-immersion)
+#   2. + immersion (only if nook-immersion is installed): the other screens dark
+#                  (bin/nook-immersion)
 #   3. back to normal: immersion off, then nook.lua reloaded
 # `nook-gamemode off` jumps straight back to normal.
 set -euo pipefail

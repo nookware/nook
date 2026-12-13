@@ -1,18 +1,16 @@
 #!/usr/bin/env bash
 # nook-tile immersion mode (step 2 of SUPER G, see nook-gamemode): only the game screen stays
-# lit, and the room's lights follow it.
+# lit.
 #   nook-immersion          toggle
 #   nook-immersion on|off
 # On: every screen except the game screen goes dark (DPMS off: windows and workspaces stay where
-# they are, so nothing jumps onto the game), and if `wledx-screen` is installed it starts as the
-# user unit wledx-screen, so the WLED strips mirror the game screen. Off: all screens back on,
-# the light sync stopped. Game mode (SUPER G) is separate and can be on at the same time.
+# they are, so nothing jumps onto the game). Off: all screens back on. Game mode (SUPER G) is
+# separate and can be on at the same time.
 # The game screen is the leftmost one, or NOOK_IMMERSION_SCREEN (e.g. DP-2).
 set -euo pipefail
 
 notify() { notify-send -a nook -u low "$@" 2>/dev/null || true; }
 state=${XDG_RUNTIME_DIR:-/tmp}/nook-immersion.on
-layout=${WLEDX_CUES_LAYOUT:-$HOME/.config/wledx-cues/layout.json}
 
 game=${NOOK_IMMERSION_SCREEN:-$(hyprctl monitors -j | jq -r 'min_by(.x) | .name')}
 others() { hyprctl monitors -j | jq -r --arg g "$game" '.[] | select(.name != $g) | .name'; }
@@ -26,21 +24,13 @@ case $mode in
     while read -r out; do dpms off "$out"; done < <(others)
     # keep the cursor on the game screen, so it doesn't wander onto a dark one
     hyprctl eval "hl.dispatch(hl.dsp.focus({ monitor = \"$game\" }))" >/dev/null 2>&1 || true
-    lights=""
-    if command -v wledx-screen >/dev/null && [ -f "$layout" ]; then
-      systemctl --user is-active -q wledx-screen || \
-        systemd-run --user --unit=wledx-screen --collect -q \
-          -E WLEDX_CUES_LAYOUT="$layout" "$(command -v wledx-screen)" --output "$game"
-      lights=" · lights follow it"
-    fi
     touch "$state"
-    notify "[OK] immersion on" "only $game is lit$lights · SUPER G again: back to normal"
+    notify "[OK] immersion on" "only $game is lit · SUPER G again: back to normal"
     ;;
   off)
     while read -r out; do dpms on "$out"; done < <(hyprctl monitors -j | jq -r '.[].name')
-    systemctl --user stop wledx-screen 2>/dev/null || true
     rm -f "$state"
-    notify "[~] immersion off" "all screens on, lights back to WLED"
+    notify "[~] immersion off" "all screens on"
     ;;
   *) echo "usage: nook-immersion [on|off]" >&2; exit 2 ;;
 esac
