@@ -145,6 +145,11 @@ if [ "$deps" = 1 ] && [ -n "${packages// /}" ]; then
     *) die "supported: Fedora 44+, Nobara 44+, Ubuntu 26.04+. Use --no-deps and install Hyprland ≥0.57 + Quickshell by hand" ;;
   esac
   ok "packages in"
+elif [ -n "${packages// /}" ]; then
+  # --no-deps installs nothing, but say what is missing, or e.g. nook-shot quietly loses its editor
+  missing=""
+  for id in $packages; do pkg_installed "$id" || missing+=" $id"; done
+  [ -z "$missing" ] || warn "not installed (--no-deps):$missing · ./nook install without --no-deps adds them"
 fi
 
 # ── palette: ramen is what tile/ is drawn in; anything else is a recoloured copy ──

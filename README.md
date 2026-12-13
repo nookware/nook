@@ -73,7 +73,7 @@ Without the TUI:
 ./nook uninstall             # login theme and LibreWolf's look removed
 ```
 
-- `--no-deps` skips packages and the login screen, so nothing runs with sudo.
+- `--no-deps` skips packages and the login screen, so nothing runs with sudo. It lists the picked packages that are missing (satty, the screenshot editor, for example), so you can add them later.
 - nook-tile needs Fedora/Nobara 44+ or Ubuntu 26.04+ (Hyprland ≥ 0.57 from COPR / PPA).
 
 ## Layout
