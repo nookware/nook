@@ -2,10 +2,14 @@
 """nook-feed — data for the nook desktop widgets, printed as one JSON object.
 
   nook-feed weather    WX // OUTSIDE   (wttr.in, cached 10 min)
-  nook-feed srv        SRV // HOMELAB  (ping, or TCP connect for host:port)
+  nook-feed srv        SRV // HOMELAB  (ping, TCP connect for host:port, HTTP for http(s)://;
+                                        [srv.<host>] sections add service health checks)
   nook-feed cal        CAL // NEXT     (CalDAV, e.g. Nextcloud; password from the keyring)
   nook-feed cal --setup                store the CalDAV password in the keyring
   nook-feed mensa      MENSA // X      (Studierendenwerk Bielefeld: Mensa X at the university, cached 1 h)
+  nook-feed git        GIT // DIRTY    (repos under [git] roots with changes or unpushed commits)
+  nook-feed todo       TODO // NEXT    (open PRs + review requests via gh, open CalDAV tasks)
+  nook-feed vuln       VULN // HOMELAB (CVE/update summary a scanner writes, via ssh, file or URL)
   nook-feed conf                       the editable settings as JSON (weather place, hosts, calendar)
   nook-feed set SECTION KEY [VALUE]    write one setting, e.g. set srv nas 192.168.1.10
   nook-feed unset SECTION KEY          remove one, e.g. unset srv nas
@@ -18,6 +22,7 @@ Only the Python standard library is used.
 import base64
 import configparser
 import datetime as dt
+import html
 import html.parser
 import json
 import os
@@ -26,6 +31,7 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -101,27 +107,65 @@ def weather():
 
 
 # ── servers ────────────────────────────────────────────────────────────────────
+# [srv]             name = target           one row per host, with a latency sparkline
+# [srv.<name>]      service = target        health checks shown under that host (or under
+#                                           their own heading when <name> is not a host)
+# target: host (ping) · host:port (TCP connect) · http(s)://… (up = any answer below 500)
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None  # a redirect (e.g. to a login page) already says the service answers
+
+
+_HTTP = urllib.request.build_opener(_NoRedirect)
+
+
 def probe(name, target):
     t0 = time.monotonic()
+    ms = lambda: round((time.monotonic() - t0) * 1000, 1)
+    res = {"name": name, "host": target, "up": False, "ms": -1}
+    if re.match(r"https?://", target):
+        try:
+            with _HTTP.open(urllib.request.Request(target, headers=UA), timeout=3) as r:
+                code = r.status
+        except urllib.error.HTTPError as e:
+            code = e.code
+        except (OSError, ValueError):
+            return res
+        return dict(res, up=code < 500, ms=ms(), code=code)
     if re.search(r":\d+$", target) and target.count(":") == 1:  # host:port → TCP connect
         host, port = target.rsplit(":", 1)
         try:
             with socket.create_connection((host, int(port)), timeout=1.5):
-                return {"name": name, "host": target, "up": True, "ms": round((time.monotonic() - t0) * 1000, 1)}
+                return dict(res, up=True, ms=ms())
         except OSError:
-            return {"name": name, "host": target, "up": False, "ms": -1}
+            return res
     p = subprocess.run(["ping", "-n", "-c1", "-W1", target], capture_output=True, text=True)
     m = re.search(r"time=([\d.]+)", p.stdout)
     up = p.returncode == 0 and m is not None
-    return {"name": name, "host": target, "up": up, "ms": float(m.group(1)) if up else -1}
+    return dict(res, up=up, ms=float(m.group(1)) if up else -1)
 
 
 def srv():
     c = conf()
     hosts = list(c["srv"].items()) if c.has_section("srv") else []
-    with ThreadPoolExecutor(max_workers=max(1, len(hosts))) as ex:
-        res = list(ex.map(lambda kv: probe(*kv), hosts))
-    out({"ok": True, "hosts": res})
+    groups = {s[4:]: list(c[s].items()) for s in c.sections() if s.startswith("srv.") and len(s) > 4}
+    jobs = [("h", n, t) for n, t in hosts] + [(g, n, t) for g, kv in groups.items() for n, t in kv]
+    with ThreadPoolExecutor(max_workers=max(1, min(32, len(jobs)))) as ex:
+        res = list(ex.map(lambda j: probe(j[1], j[2].strip()), jobs))
+    out_hosts, by = [], {}
+    for (g, _, _), r in zip(jobs, res):
+        if g == "h":
+            out_hosts.append(r)
+        else:
+            by.setdefault(g, []).append(r)
+    names = {h["name"] for h in out_hosts}
+    for h in out_hosts:
+        h["services"] = by.get(h["name"], [])
+    for g, svcs in by.items():  # a group of checks without a host to ping: a heading of its own
+        if g not in names:
+            out_hosts.append({"name": g, "host": "", "up": all(x["up"] for x in svcs), "ms": -1,
+                              "group": True, "services": svcs})
+    out({"ok": True, "hosts": out_hosts})
 
 
 # ── calendar (CalDAV) ──────────────────────────────────────────────────────────
@@ -188,6 +232,30 @@ def home_set(url, user, pw):
     return urllib.parse.urljoin(url, m.group(1)) if m else url
 
 
+def dav_cals(url, user, pw, want, comp):
+    """(url, name) of the calendars under the home set that can hold comp (VEVENT / VTODO)."""
+    if not url.endswith("/"):
+        url += "/"
+    url = home_set(url, user, pw)
+    xml = dav("PROPFIND", url, user, pw,
+              f'<d:propfind {NS}><d:prop><d:displayname/><d:resourcetype/>'
+              f'<c:supported-calendar-component-set/></d:prop></d:propfind>', "1")
+    cals = []
+    for resp in re.findall(r"<d:response>(.*?)</d:response>", xml, re.S):
+        if not is_calendar(resp):
+            continue
+        comps = re.findall(r'<[\w-]+:comp name="(\w+)"', resp)
+        if comps and comp not in comps:
+            continue
+        href = re.search(r"<d:href>(.*?)</d:href>", resp).group(1)
+        name = re.search(r"<d:displayname>(.*?)</d:displayname>", resp)
+        name = html.unescape(name.group(1)) if name else href.rstrip("/").rsplit("/", 1)[-1]
+        if want and name.lower() not in want and href.rstrip("/").rsplit("/", 1)[-1].lower() not in want:
+            continue
+        cals.append((urllib.parse.urljoin(url, href), name))
+    return cals
+
+
 def cal():
     c = conf()
     url = c.get("cal", "url", fallback="").strip()
@@ -201,22 +269,8 @@ def cal():
     if not pw:
         out({"ok": False, "error": "no password: nook-feed cal --setup"})
         return
-    if not url.endswith("/"):
-        url += "/"
     # 1. the calendars under the home set (a server root like …/remote.php/dav is followed to it)
-    url = home_set(url, user, pw)
-    xml = dav("PROPFIND", url, user, pw,
-              f'<d:propfind {NS}><d:prop><d:displayname/><d:resourcetype/></d:prop></d:propfind>', "1")
-    cals = []
-    for resp in re.findall(r"<d:response>(.*?)</d:response>", xml, re.S):
-        if not is_calendar(resp):
-            continue
-        href = re.search(r"<d:href>(.*?)</d:href>", resp).group(1)
-        name = re.search(r"<d:displayname>(.*?)</d:displayname>", resp)
-        name = name.group(1) if name else href.rstrip("/").rsplit("/", 1)[-1]
-        if want and name.lower() not in want and href.rstrip("/").rsplit("/", 1)[-1].lower() not in want:
-            continue
-        cals.append((urllib.parse.urljoin(url, href), name))
+    cals = dav_cals(url, user, pw, want, "VEVENT")
     # 2. events in [now, now+days], recurrences expanded by the server
     now = dt.datetime.now(dt.timezone.utc)
     a, b = now.strftime("%Y%m%dT%H%M%SZ"), (now + dt.timedelta(days=days)).strftime("%Y%m%dT%H%M%SZ")
@@ -367,6 +421,211 @@ def mensa():
     out({"ok": True, "place": "mensa x", "date": date, "dishes": dishes, "soup": soup, "sides": sides})
 
 
+# ── git (GIT // DIRTY) ─────────────────────────────────────────────────────────
+# [git] roots = ~/proj, ~/src   (every git repo directly inside)   ignore = name, name
+# Local state only, no fetch: ahead/behind are against the last fetched upstream.
+def git_state(path):
+    p = subprocess.run(["git", "-C", str(path), "status", "--porcelain=v2", "--branch"],
+                       capture_output=True, text=True, timeout=10)
+    if p.returncode != 0:
+        return None
+    r = {"name": path.name, "path": str(path), "branch": "", "changed": 0, "untracked": 0,
+         "ahead": 0, "behind": 0, "upstream": False}
+    for line in p.stdout.splitlines():
+        if line.startswith("# branch.head "):
+            r["branch"] = line[14:]
+        elif line.startswith("# branch.upstream "):
+            r["upstream"] = True
+        elif line.startswith("# branch.ab "):
+            a, b = line[12:].split()
+            r["ahead"], r["behind"] = int(a), -int(b)
+        elif line.startswith("? "):
+            r["untracked"] += 1
+        elif line and not line.startswith("#"):
+            r["changed"] += 1
+    remotes = subprocess.run(["git", "-C", str(path), "remote"], capture_output=True, text=True).stdout.split()
+    r["remote"] = bool(remotes)
+    if not r["upstream"] and remotes:  # a branch that was never pushed: its commits not on any remote
+        q = subprocess.run(["git", "-C", str(path), "rev-list", "--count", "HEAD", "--not", "--remotes"],
+                           capture_output=True, text=True, timeout=10)
+        r["ahead"] = int(q.stdout.strip() or 0) if q.returncode == 0 else 0
+    return r
+
+
+def git():
+    c = conf()
+    roots = [Path(x.strip()).expanduser() for x in c.get("git", "roots", fallback="~/proj").split(",") if x.strip()]
+    ignore = {x.strip() for x in c.get("git", "ignore", fallback="").split(",") if x.strip()}
+    repos = [d for r in roots if r.is_dir() for d in sorted(r.iterdir())
+             if (d / ".git").exists() and d.name not in ignore]
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        res = [r for r in ex.map(git_state, repos) if r]
+    dirty = [r for r in res if r["changed"] or r["untracked"] or r["ahead"] or r["behind"]]
+    dirty.sort(key=lambda r: (-(r["changed"] + r["ahead"]), -r["untracked"], r["name"].lower()))
+    out({"ok": True, "repos": dirty, "total": len(res)})
+
+
+# ── todo (TODO // NEXT): open PRs + review requests (gh) and open CalDAV tasks ─
+# [todo] github = login, login   (accounts known to `gh auth`; empty = the active one; - = none)
+#        lists = name, name      (task lists; empty = all)   tasks = off   (no CalDAV tasks)
+# The CalDAV server and password are the ones of [cal].
+GH_QUERY = """query($a: String!, $r: String!) {
+  mine: search(query: $a, type: ISSUE, first: 10) { nodes { ...F } }
+  rev: search(query: $r, type: ISSUE, first: 10) { nodes { ...F } }
+}
+fragment F on PullRequest {
+  number title url isDraft updatedAt reviewDecision repository { nameWithOwner }
+  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+}"""
+
+
+def gh_prs(login):
+    env = dict(os.environ)
+    if login:
+        tok = subprocess.run(["gh", "auth", "token", "-u", login], capture_output=True, text=True)
+        if tok.returncode != 0:
+            return [], f"gh: {login} not logged in (gh auth login)"
+        env["GH_TOKEN"] = tok.stdout.strip()
+    else:
+        who = subprocess.run(["gh", "api", "user", "-q", ".login"], capture_output=True, text=True, env=env)
+        login = who.stdout.strip()
+        if not login:
+            return [], "gh: not logged in"
+    base = "is:pr is:open archived:false "
+    p = subprocess.run(["gh", "api", "graphql", "-f", "query=" + GH_QUERY, "-f", f"a={base}author:{login}",
+                        "-f", f"r={base}review-requested:{login}"], capture_output=True, text=True, env=env, timeout=20)
+    if p.returncode != 0:
+        return [], f"gh {login}: " + (p.stderr.strip().splitlines() or ["failed"])[-1][:80]
+    d = json.loads(p.stdout)["data"]
+    prs = []
+    for kind in ("rev", "mine"):
+        for n in d[kind]["nodes"]:
+            if not n:
+                continue
+            roll = (n["commits"]["nodes"] or [{}])[0].get("commit", {}).get("statusCheckRollup") or {}
+            prs.append({"kind": "review" if kind == "rev" else "mine", "account": login,
+                        "repo": n["repository"]["nameWithOwner"], "number": n["number"], "title": n["title"],
+                        "url": n["url"], "draft": n["isDraft"], "review": n["reviewDecision"] or "",
+                        "ci": (roll.get("state") or "").lower(),
+                        "updated": dt.datetime.fromisoformat(n["updatedAt"].replace("Z", "+00:00")).timestamp()})
+    return prs, ""
+
+
+def caldav_tasks(c):
+    url = c.get("cal", "url", fallback="").strip()
+    user = c.get("cal", "user", fallback="").strip()
+    if not url or not user:
+        return [], ""
+    pw = keyring_pw(user)
+    if not pw:
+        return [], "tasks: no password (nook-feed cal --setup)"
+    want = [w.strip().lower() for w in c.get("todo", "lists", fallback="").split(",") if w.strip()]
+    lists = dav_cals(url, user, pw, want, "VTODO")
+    q = (f'<c:calendar-query {NS}><d:prop><c:calendar-data/></d:prop><c:filter>'
+         f'<c:comp-filter name="VCALENDAR"><c:comp-filter name="VTODO">'
+         f'<c:prop-filter name="COMPLETED"><c:is-not-defined/></c:prop-filter>'
+         f'</c:comp-filter></c:comp-filter></c:filter></c:calendar-query>')
+
+    def fetch(cu):
+        try:
+            return cu[1], dav("REPORT", cu[0], user, pw, q, "1")
+        except Exception:
+            return cu[1], ""
+
+    tasks = []
+    with ThreadPoolExecutor(max_workers=max(1, len(lists))) as ex:
+        for name, body in ex.map(fetch, lists):
+            for data in re.findall(r"BEGIN:VTODO(.*?)END:VTODO", unfold(html.unescape(body).replace("\r", "")), re.S):
+                f = {}
+                for line in data.strip().splitlines():
+                    k, _, v = line.partition(":")
+                    f.setdefault(k.split(";")[0], line)
+                val = lambda k: re.sub(r"\\([,;\\])", r"\1", f[k].split(":", 1)[1]).replace("\\n", " ") if k in f else ""
+                if val("STATUS").upper() in ("COMPLETED", "CANCELLED"):
+                    continue
+                due = parse_dt(f["DUE"]) if "DUE" in f else None
+                prio = int(val("PRIORITY") or 0)
+                tasks.append({"title": val("SUMMARY"), "list": name, "prio": prio,
+                              "due": due[0].timestamp() if due else 0, "allday": due[1] if due else False})
+    # due first (soonest), then by priority (1 = highest, 0 = none), then the rest
+    tasks.sort(key=lambda t: (t["due"] == 0, t["due"], t["prio"] == 0, t["prio"], t["title"].lower()))
+    return tasks, ""
+
+
+def todo():
+    c = conf()
+    accounts = [x.strip() for x in c.get("todo", "github", fallback="").split(",") if x.strip()] or [""]
+    errors, prs, tasks = [], [], []
+    jobs = [] if accounts == ["-"] else accounts
+    want_tasks = c.get("todo", "tasks", fallback="on").strip().lower() not in ("off", "no", "0", "false")
+    with ThreadPoolExecutor(max_workers=len(jobs) + 1) as ex:
+        fut_t = ex.submit(caldav_tasks, c) if want_tasks else None
+        for p, e in ex.map(gh_prs, jobs):
+            prs += p
+            errors += [e] if e else []
+        if fut_t:
+            try:
+                tasks, e = fut_t.result()
+                errors += [e] if e else []
+            except Exception as e:
+                errors.append(f"tasks: {type(e).__name__}")
+    seen, uniq = set(), []
+    for p in sorted(prs, key=lambda p: (p["kind"] != "review", -p["updated"])):
+        if p["url"] not in seen:
+            seen.add(p["url"])
+            uniq.append(p)
+    cal_url = c.get("cal", "url", fallback="").strip()
+    tasks_url = cal_url.split("/remote.php/")[0] + "/apps/tasks/" if "/remote.php/" in cal_url else ""
+    out({"ok": True, "prs": uniq, "tasks": tasks[:12], "tasks_url": tasks_url, "errors": errors})
+
+
+# ── vuln (VULN // HOMELAB): the summary a scanner on the server writes ────────
+# [vuln] source = user@host:~/path.json (ssh) · /local/path.json · http(s)://…
+# Expected JSON: {"scanned": ts, "hosts": [{"name", "apt": {"updates", "security", "reboot"},
+#   "images": [{"image", "pods": [...], "counts": {"critical", "high", …}, "fixable": {…},
+#               "worst": [{"id", "sev", "pkg", "fixed", "url"}], "update": bool|null}]}]}
+def vuln():
+    c = conf()
+    src = c.get("vuln", "source", fallback="").strip()
+    if not src:
+        out({"ok": False, "error": "no [vuln] source in ~/.config/nook/widgets.conf"})
+        return
+    cache = CACHE / "vuln.json"
+    if cache.exists() and time.time() - cache.stat().st_mtime < 600:
+        print(cache.read_text())
+        return
+    try:
+        if re.match(r"https?://", src):
+            with urllib.request.urlopen(urllib.request.Request(src, headers=UA), timeout=15) as r:
+                text = r.read().decode()
+        elif re.match(r"[^/\s]+:", src):
+            host, path = src.split(":", 1)
+            p = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", host, "cat", path],
+                               capture_output=True, text=True, timeout=30)
+            if p.returncode != 0:
+                err = (p.stderr.strip().splitlines() or ["ssh failed"])[-1]
+                if "No such file" in err:
+                    raise FileNotFoundError(path)
+                raise ConnectionError(err[:120])
+            text = p.stdout
+        else:
+            text = Path(src).expanduser().read_text()
+        d = json.loads(text)
+    except FileNotFoundError:
+        out({"ok": False, "pending": True, "error": "no scan yet: waiting for the scanner's first summary"})
+        return
+    except json.JSONDecodeError:
+        out({"ok": False, "error": "the summary is not valid JSON"})
+        return
+    except Exception as e:
+        out({"ok": False, "error": str(e)[:160] or type(e).__name__})
+        return
+    d["ok"] = True
+    CACHE.mkdir(parents=True, exist_ok=True)
+    cache.write_text(json.dumps(d))
+    out(d)
+
+
 # ── editing widgets.conf (the control center's nook tab) ─────────────────────
 # Line-based so the comments in the file survive; configparser would drop them.
 EDITABLE = {"weather": {"location", "lang"}, "srv": None, "cal": {"url", "user", "calendars", "days"},
@@ -454,6 +713,9 @@ if __name__ == "__main__":
         elif cmd == "cal" and "--setup" in sys.argv: setup()
         elif cmd == "cal": cal()
         elif cmd == "mensa": mensa()
+        elif cmd == "git": git()
+        elif cmd == "todo": todo()
+        elif cmd == "vuln": vuln()
         elif cmd == "conf": show_conf()
         elif cmd == "set" and len(sys.argv) in (4, 5):
             edit(sys.argv[2], sys.argv[3], sys.argv[4].strip() if len(sys.argv) == 5 else "")

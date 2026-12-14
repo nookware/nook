@@ -1,4 +1,4 @@
-// Slower data for the desktop widgets: weather, servers, calendar, mensa (from bin/nook-feed, which
+// Slower data for the desktop widgets: weather, servers, calendar, mensa, git, todo, vuln (from bin/nook-feed, which
 // reads ~/.config/nook/widgets.conf) and the top processes (ps). Shared by every screen.
 pragma Singleton
 import Quickshell
@@ -15,6 +15,9 @@ Singleton {
     property var cal: ({ ok: false })
     property var mensa: ({ ok: false })
     property var procs: []            // [{ pid, name, cpu, mem }]
+    property var git: ({ ok: false, repos: [] })
+    property var todo: ({ ok: false, prs: [], tasks: [] })
+    property var vuln: ({ ok: false, hosts: [] })
 
     function parse(text, fallback) {
         try { return JSON.parse(text) } catch (e) { return fallback }
@@ -81,6 +84,42 @@ Singleton {
     }
     Timer { interval: 30 * 60000; running: Settings.shown("widget.mensa"); repeat: true; triggeredOnStart: true; onTriggered: canteen.running = true }
     Timer { id: mensaRetry; interval: 30000; onTriggered: if (Settings.shown("widget.mensa")) canteen.running = true }
+
+    // ── git repos with changes, every minute (local only, no fetch) ──
+    Process {
+        id: gitScan
+        command: [root.feed, "git"]
+        stdout: StdioCollector { onStreamFinished: root.git = root.parse(this.text, { ok: false, repos: [] }) }
+    }
+    Timer { interval: 60000; running: Settings.shown("widget.git"); repeat: true; triggeredOnStart: true; onTriggered: gitScan.running = true }
+
+    // ── PRs + tasks, every 5 min ──
+    Process {
+        id: todoScan
+        command: [root.feed, "todo"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.todo = root.parse(this.text, { ok: false, prs: [], tasks: [] });
+                if ((root.todo.errors ?? []).some(e => e.indexOf("URLError") >= 0 || e.indexOf("connect") >= 0)) todoRetry.restart();
+            }
+        }
+    }
+    Timer { interval: 5 * 60000; running: Settings.shown("widget.todo"); repeat: true; triggeredOnStart: true; onTriggered: todoScan.running = true }
+    Timer { id: todoRetry; interval: 30000; onTriggered: if (Settings.shown("widget.todo")) todoScan.running = true }
+
+    // ── vulnerability summary from the homelab scanner, every 15 min (nook-feed caches 10 min) ──
+    Process {
+        id: vulnRead
+        command: [root.feed, "vuln"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.vuln = root.parse(this.text, { ok: false, hosts: [] });
+                if (root.vuln.ok !== true) vulnRetry.restart();      // first scan still running, server asleep …
+            }
+        }
+    }
+    Timer { id: vulnRetry; interval: 2 * 60000; onTriggered: if (Settings.shown("widget.vuln")) vulnRead.running = true }
+    Timer { interval: 15 * 60000; running: Settings.shown("widget.vuln"); repeat: true; triggeredOnStart: true; onTriggered: vulnRead.running = true }
 
     // ── widgets.conf itself, for the control center's nook tab: read with `nook-feed conf`,
     //    changed one key at a time with `nook-feed set|unset`, then the feeds poll again ──

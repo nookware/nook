@@ -389,7 +389,7 @@ bind(M("slash"), hl.dsp.exec_cmd("qs -c nook ipc call cheatsheet peek"),        
 -- and restart the running autostart apps once the new qs has the tray (bin/nook-autostart)
 bind(MS("R"),    hl.dsp.exec_cmd("pkill -x kded6; pkill -x qs; sleep 0.3; { nook-autostart restart & }; exec nook-shell"), "system: reload shell")
 bind(MS("E"),    hl.dsp.exit(),                                                    "system: exit hyprland")
-bind(M("G"),     hl.dsp.exec_cmd("nook-gamemode"),                                 "system: game mode on / off")
+bind(M("G"),     hl.dsp.exec_cmd("nook-gamemode"),                                 "system: game mode → + immersion → off")
 bind(MS("P"),    hl.dsp.exec_cmd("qs -c nook ipc call screens open || nook-display"), "system: screens · duplicate, extend, only one")
 
 -- media keys (no description: not on the cheatsheet)

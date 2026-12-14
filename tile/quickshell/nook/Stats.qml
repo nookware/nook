@@ -21,6 +21,7 @@ Singleton {
     property var gpuHist: []
     property var cpuHist: []
     property var netHist: []          // KiB/s down, last 24 samples
+    property var txHist: []           // KiB/s up, last 24 samples
     property real rx: 0               // bytes/s
     property real tx: 0
 
@@ -93,6 +94,7 @@ Singleton {
                             root.rx = Math.max(0, (r - root._prevNet.r) / s);
                             root.tx = Math.max(0, (t - root._prevNet.t) / s);
                             root.netHist = root.netHist.concat([root.rx / 1024]).slice(-24);
+                            root.txHist = root.txHist.concat([root.tx / 1024]).slice(-24);
                         }
                         root._prevNet = { r, t, at: now };
                     } else if (f[0] === "temp") {

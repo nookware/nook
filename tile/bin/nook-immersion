@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# nook-tile immersion mode (step 2 of SUPER G, see nook-gamemode): only the game screen stays
+# lit.
+#   nook-immersion          toggle
+#   nook-immersion on|off
+# On: every screen except the game screen goes dark (DPMS off: windows and workspaces stay where
+# they are, so nothing jumps onto the game). Off: all screens back on. Game mode (SUPER G) is
+# separate and can be on at the same time.
+# The game screen is the leftmost one, or NOOK_IMMERSION_SCREEN (e.g. DP-2).
+set -euo pipefail
+
+notify() { notify-send -a nook -u low "$@" 2>/dev/null || true; }
+state=${XDG_RUNTIME_DIR:-/tmp}/nook-immersion.on
+
+game=${NOOK_IMMERSION_SCREEN:-$(hyprctl monitors -j | jq -r 'min_by(.x) | .name')}
+others() { hyprctl monitors -j | jq -r --arg g "$game" '.[] | select(.name != $g) | .name'; }
+dpms() { hyprctl eval "hl.dispatch(hl.dsp.dpms({ action = \"$1\", monitor = \"$2\" }))" >/dev/null; }
+
+mode=${1:-toggle}
+[ "$mode" = toggle ] && { [ -e "$state" ] && mode=off || mode=on; }
+
+case $mode in
+  on)
+    while read -r out; do dpms off "$out"; done < <(others)
+    # keep the cursor on the game screen, so it doesn't wander onto a dark one
+    hyprctl eval "hl.dispatch(hl.dsp.focus({ monitor = \"$game\" }))" >/dev/null 2>&1 || true
+    touch "$state"
+    notify "[OK] immersion on" "only $game is lit · SUPER G again: back to normal"
+    ;;
+  off)
+    while read -r out; do dpms on "$out"; done < <(hyprctl monitors -j | jq -r '.[].name')
+    rm -f "$state"
+    notify "[~] immersion off" "all screens on"
+    ;;
+  *) echo "usage: nook-immersion [on|off]" >&2; exit 2 ;;
+esac
