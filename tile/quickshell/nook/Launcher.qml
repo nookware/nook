@@ -458,7 +458,7 @@ Scope {
                             focus: true
                             color: Theme.ink
                             selectionColor: Theme.focus
-                            selectedTextColor: Theme.onAccent
+                            selectedTextColor: Theme.inkOnAccent
                             font.family: Theme.font
                             font.pixelSize: Math.round(Theme.title * root.k * 0.9)
                             cursorDelegate: Rectangle {
@@ -686,7 +686,7 @@ Scope {
                                     id: pwText
                                     readonly property string word: ({ lock: "Lock", sleep: "Sleep", reboot: "Restart", shutdown: "Shut down" })[pw.modelData.id]
                                     text: pw.armedHere ? word + "?" : word
-                                    color: pw.armedHere ? Theme.onAccent : pw.hue
+                                    color: pw.armedHere ? Theme.inkOnAccent : pw.hue
                                     font.pixelSize: Math.round(Theme.small * root.k)
                                     font.weight: Font.DemiBold
                                 }
@@ -695,7 +695,7 @@ Scope {
                                     id: pwKey
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "alt " + pw.modelData.cap.toLowerCase()
-                                    color: pw.armedHere ? Theme.onAccent : Theme.faint
+                                    color: pw.armedHere ? Theme.inkOnAccent : Theme.faint
                                     font.pixelSize: Math.round(Theme.label * root.k)
                                 }
                             }

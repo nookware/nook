@@ -317,7 +317,7 @@ Scope {
             id: bt_
             anchors.centerIn: parent
             text: btn.text
-            color: btn.on ? Theme.onAccent : btn.plain ? Theme.ink : btn.hue
+            color: btn.on ? Theme.inkOnAccent : btn.plain ? Theme.ink : btn.hue
             font.pixelSize: Math.round(Theme.small * root.k)
             font.weight: Font.DemiBold
         }
@@ -499,7 +499,7 @@ Scope {
             verticalAlignment: TextInput.AlignVCenter
             color: Theme.ink
             selectionColor: Theme.focus
-            selectedTextColor: Theme.onAccent
+            selectedTextColor: Theme.inkOnAccent
             cursorDelegate: Rectangle {
                 width: 2; color: Theme.focus
                 visible: input.activeFocus
@@ -664,7 +664,7 @@ Scope {
                 implicitWidth: Math.max(implicitHeight, numTxt.implicitWidth + 8); implicitHeight: Math.round(16 * root.k * 0.85)
                 radius: Theme.radiusSm
                 color: tab.current ? tab.hue : Theme.bg300
-                Mono { id: numTxt; anchors.centerIn: parent; text: tab.num; color: tab.current ? Theme.onAccent : Theme.muted; font.pixelSize: Math.round(Theme.label * root.k); font.weight: Font.DemiBold }
+                Mono { id: numTxt; anchors.centerIn: parent; text: tab.num; color: tab.current ? Theme.inkOnAccent : Theme.muted; font.pixelSize: Math.round(Theme.label * root.k); font.weight: Font.DemiBold }
             }
         }
         Rectangle {
@@ -878,7 +878,7 @@ Scope {
                                         anchors.centerIn: parent
                                         anchors.verticalCenterOffset: cell.count ? -3 : 0
                                         text: cell.modelData.getDate()
-                                        color: cell.isToday ? Theme.onAccent : !cell.inMonth ? Theme.faint
+                                        color: cell.isToday ? Theme.inkOnAccent : !cell.inMonth ? Theme.faint
                                              : cell.index % 7 >= 5 ? Theme.muted : Theme.ink
                                         font.bold: cell.isToday
                                     }
@@ -889,7 +889,7 @@ Scope {
                                         spacing: 2
                                         Repeater {
                                             model: Math.min(3, cell.count)
-                                            Rectangle { width: 4; height: 4; radius: 1; color: cell.isToday ? Theme.onAccent : Theme.aqua }
+                                            Rectangle { width: 4; height: 4; radius: 1; color: cell.isToday ? Theme.inkOnAccent : Theme.aqua }
                                         }
                                     }
                                     MouseArea {

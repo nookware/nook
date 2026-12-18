@@ -90,7 +90,7 @@ Scope {
         readonly property bool solid: accent && !icon
         readonly property color edge: lit ? Theme.focus : solid ? Theme.accent : Theme.line
         // text on a pill: dark on the solid red one, red on the icon one
-        readonly property color onPill: solid ? Theme.onAccent : icon ? Theme.accent : Theme.ink
+        readonly property color onPill: solid ? Theme.inkOnAccent : icon ? Theme.accent : Theme.ink
         signal clicked(var mouse)
         signal scrolled(var wheel)
         // tab: a little taller and sitting on the screen's edge
