@@ -329,6 +329,7 @@ bind(M("A"),       hl.dsp.exec_cmd("qs -c nook ipc call control last"),         
 bind(M("C"),       hl.dsp.exec_cmd("qs -c nook ipc call control toggle cal"),   "apps: calendar")
 bind(M("N"),       hl.dsp.exec_cmd("qs -c nook ipc call control toggle net"),   "settings: net · wifi, ethernet")
 bind(MS("B"),      hl.dsp.exec_cmd("qs -c nook ipc call control toggle bt"),    "settings: bluetooth")
+bind(M("W"),       hl.dsp.exec_cmd("qs -c nook ipc call control toggle wx"),    "apps: weather")
 bind(M("E"),       hl.dsp.exec_cmd(files),             "apps: files")
 -- SUPER B goes to the browser you have open (the last used window; again → the next one) and
 -- only starts one when there is none. Web apps (brave --app) are their own class and don't count.

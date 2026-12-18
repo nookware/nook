@@ -15,6 +15,7 @@ Singleton {
         { id: "bar.workspaces", name: "workspaces", note: "1–9 squares" },
         { id: "bar.title",      name: "window",     note: "app and title" },
         { id: "bar.clock",      name: "clock",      note: "kb, battery; opens control" },
+        { id: "bar.weather",    name: "weather",    note: "icon and °; opens the wx tab" },
         { id: "bar.cpu",        name: "cpu · ram",  note: "sparkline" },
         { id: "bar.power",      name: "power",      note: "⏻" }
     ]

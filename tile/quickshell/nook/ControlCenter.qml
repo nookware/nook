@@ -4,13 +4,14 @@
 //   [ net ]    wired links and their profiles (bin/nook-wired), wifi on/off and networks
 //   [ bt ]     bluetooth on/off, scan, devices with connect and battery
 //   [ apps ]   background apps (the tray) as a list, and what's playing
-//   [ nook ]   what the bar and the desktop show (Settings.qml), homelab hosts, weather place
+//   [ wx ]     the weather: now, the next hours, three days, the place (bin/nook-feed weather)
+//   [ nook ]   what the bar and the desktop show (Settings.qml), homelab hosts
 // Opened from the bar (a click on the clock, right-click λ nook → nook), SUPER A (last tab),
-// SUPER C (cal), SUPER N (net), SUPER ⇧ B (bt), or IPC:
-//   qs -c nook ipc call control toggle cal|audio|net|bt|apps|nook      … control last
+// SUPER C (cal), SUPER N (net), SUPER ⇧ B (bt), SUPER W (wx), or IPC:
+//   qs -c nook ipc call control toggle cal|audio|net|bt|apps|wx|nook   … control last
 //
 // All of it works from the keyboard: ↑↓ (or j k) move the focus, ⏎ / space press, ←→ change a
-// level, del forgets / removes, m opens a tray app's menu, tab ⇧tab or 1‥6 switch tabs, esc closes.
+// level, del forgets / removes, m opens a tray app's menu, tab ⇧tab or 1‥7 switch tabs, esc closes.
 // Each focusable part has a navKey; rows are rebuilt whenever their list changes (wifi signal,
 // nmcli polls), and a rebuilt row with the focused key takes the focus back.
 import Quickshell
@@ -45,6 +46,7 @@ Scope {
         { id: "net",   hue: Theme.aqua },
         { id: "bt",    hue: Theme.cyan },
         { id: "apps",  hue: Theme.amber },
+        { id: "wx",    hue: Theme.gold },
         { id: "nook",  hue: Theme.cream }
     ]
 
@@ -1222,7 +1224,192 @@ Scope {
                         }
                     }
 
-                    // ── NOOK: what the shell shows, homelab hosts, weather place ──
+                    // ── WX: the weather from bin/nook-feed (wttr.in), in the design system's two-tone weather icons:
+                    //    now (icon, temperature, sky, feels, min / max), the readings, the next hours, three days,
+                    //    and the place. Polls while this tab is open, even with the bar item off. ──
+                    ColumnLayout {
+                        id: wxTab
+                        visible: Ui.controlTab === "wx"
+                        Layout.fillWidth: true
+                        Layout.margins: 14
+                        spacing: 3
+                        readonly property var w: Feeds.weather
+                        readonly property bool ok: w.ok === true
+                        function day(date, i) {
+                            if (i === 0) return "today";
+                            if (i === 1) return "tomorrow";
+                            return date ? Qt.formatDate(new Date(date + "T12:00:00"), "dddd").toLowerCase() : "";
+                        }
+                        component WxIcon: Image {
+                            property string name
+                            property real size: Theme.icon * root.k
+                            source: Icons.weather(name)
+                            sourceSize: Qt.size(Math.round(size * 2), Math.round(size * 2))
+                            Layout.preferredWidth: size; Layout.preferredHeight: size
+                            Layout.alignment: Qt.AlignVCenter
+                        }
+                        // a reading: icon, name in faint, value in ink
+                        component Reading: RowLayout {
+                            property string icon
+                            property string name
+                            property string value
+                            property color hue: Theme.ink
+                            property real turn: 0
+                            Layout.fillWidth: true
+                            spacing: Theme.gap
+                            WxIcon { name: parent.icon; rotation: parent.turn }
+                            Mono { text: parent.name; color: Theme.faint; font.pixelSize: Math.round(Theme.small * root.k); Layout.fillWidth: true }
+                            Mono { text: parent.value; color: parent.hue; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignRight }
+                        }
+
+                        Mono {
+                            visible: !wxTab.ok
+                            Layout.fillWidth: true
+                            text: wxTab.w.error ? "No weather: " + wxTab.w.error + ". Check the place below or the network." : "Loading the weather …"
+                            color: wxTab.w.error ? Theme.danger : Theme.faint
+                            wrapMode: Text.Wrap
+                        }
+
+                        // now
+                        RowLayout {
+                            visible: wxTab.ok
+                            Layout.fillWidth: true
+                            spacing: Theme.pad
+                            WxIcon { name: wxTab.w.icon ?? "cloudy"; size: 52 * root.k }
+                            ColumnLayout {
+                                spacing: 0
+                                Layout.fillWidth: true
+                                RowLayout {
+                                    spacing: Theme.gap
+                                    Text {
+                                        text: (wxTab.w.temp ?? "") + "°"
+                                        color: Theme.ink
+                                        font { family: Theme.font; pixelSize: Math.round(Theme.hero * root.k); weight: Font.DemiBold; features: { "tnum": 1 } }
+                                    }
+                                    Mono { text: wxTab.w.desc ?? ""; color: Theme.muted; Layout.alignment: Qt.AlignBaseline; Layout.fillWidth: true }
+                                }
+                                Mono {
+                                    text: "feels " + (wxTab.w.feels ?? "") + "° · low " + (wxTab.w.min ?? "") + "° · high " + (wxTab.w.max ?? "") + "°"
+                                    color: Theme.faint; font.pixelSize: Math.round(Theme.small * root.k)
+                                }
+                            }
+                            Mono { text: wxTab.w.place ?? ""; color: Theme.faint; font.pixelSize: Math.round(Theme.small * root.k); Layout.alignment: Qt.AlignTop }
+                        }
+
+                        Label { visible: wxTab.ok; text: "WX // NOW" }
+                        GridLayout {
+                            visible: wxTab.ok
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: 2 * Theme.pad
+                            rowSpacing: 4
+                            Reading { icon: "humidity"; name: "humidity"; value: (wxTab.w.hum ?? "") + " %" }
+                            Reading {
+                                icon: "wind-direction"; name: "wind " + (wxTab.w.dirName ?? "").toLowerCase()
+                                value: (wxTab.w.wind ?? "") + " km/h"
+                                // the icon points north-east; wttr.in gives where the wind comes from, so it blows the other way
+                                turn: ((wxTab.w.dir ?? 0) + 180 - 45) % 360
+                            }
+                            Reading {
+                                icon: "rain-chance"; name: "rain, next hours"; value: (wxTab.w.rain ?? 0) + " %"
+                                hue: (wxTab.w.rain ?? 0) >= 50 ? Theme.blue : Theme.ink
+                            }
+                            Reading {
+                                icon: "uv-index"; name: "uv index"; value: String(wxTab.w.uv ?? "")
+                                hue: (wxTab.w.uv ?? 0) >= 6 ? Theme.heat(Math.min(1, (wxTab.w.uv ?? 0) / 10)) : Theme.ink
+                            }
+                            Reading { icon: "sunrise"; name: "sunrise"; value: wxTab.w.sunrise ?? ""; visible: (wxTab.w.sunrise ?? "") !== "" }
+                            Reading { icon: "sunset"; name: "sunset"; value: wxTab.w.sunset ?? ""; visible: (wxTab.w.sunset ?? "") !== "" }
+                            Reading { icon: "pressure"; name: "pressure"; value: (wxTab.w.pressure ?? "") + " hPa"; visible: (wxTab.w.pressure ?? 0) > 0 }
+                        }
+
+                        Label { visible: wxTab.ok && (wxTab.w.next ?? []).length > 0; text: "WX // NEXT HOURS" }
+                        RowLayout {
+                            visible: wxTab.ok
+                            Layout.fillWidth: true
+                            spacing: 0
+                            Repeater {
+                                model: wxTab.w.next ?? []
+                                ColumnLayout {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    spacing: 3
+                                    Mono { Layout.alignment: Qt.AlignHCenter; text: modelData.h + ":00"; color: Theme.faint; font.pixelSize: Math.round(Theme.small * root.k) }
+                                    WxIcon { Layout.alignment: Qt.AlignHCenter; name: modelData.icon ?? "cloudy"; size: 22 * root.k }
+                                    Mono { Layout.alignment: Qt.AlignHCenter; text: modelData.t + "°"; font.weight: Font.DemiBold }
+                                    Mono {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        text: modelData.rain + " %"
+                                        color: modelData.rain >= 50 ? Theme.blue : Theme.faint
+                                        font.pixelSize: Math.round(Theme.small * root.k)
+                                    }
+                                }
+                            }
+                        }
+
+                        Label { visible: wxTab.ok && (wxTab.w.days ?? []).length > 0; text: "WX // DAYS" }
+                        Repeater {
+                            model: wxTab.ok ? (wxTab.w.days ?? []) : []
+                            RowLayout {
+                                required property var modelData
+                                required property int index
+                                Layout.fillWidth: true
+                                spacing: Theme.gap
+                                Mono { text: wxTab.day(modelData.date, index); color: index === 0 ? Theme.ink : Theme.muted; Layout.preferredWidth: Math.round(86 * root.k) }
+                                WxIcon { name: modelData.icon ?? "cloudy" }
+                                Mono { text: modelData.min + "°"; color: Theme.faint; horizontalAlignment: Text.AlignRight; Layout.preferredWidth: Math.round(34 * root.k) }
+                                // the day's range on a shared −10 … 35 °C scale, coloured by the high
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 6; radius: 1
+                                    color: Theme.bg300
+                                    readonly property real lo: Math.max(0, Math.min(1, (modelData.min + 10) / 45))
+                                    readonly property real hi: Math.max(0, Math.min(1, (modelData.max + 10) / 45))
+                                    Rectangle {
+                                        x: parent.width * parent.lo
+                                        width: Math.max(6, parent.width * (parent.hi - parent.lo))
+                                        height: parent.height; radius: 1
+                                        color: modelData.max >= 30 ? Theme.red : modelData.max >= 22 ? Theme.orange : modelData.max >= 12 ? Theme.gold : Theme.aqua
+                                    }
+                                }
+                                Mono { text: modelData.max + "°"; font.weight: Font.DemiBold; Layout.preferredWidth: Math.round(34 * root.k) }
+                                Mono {
+                                    text: modelData.rain + " %"
+                                    color: modelData.rain >= 50 ? Theme.blue : Theme.faint
+                                    horizontalAlignment: Text.AlignRight
+                                    Layout.preferredWidth: Math.round(44 * root.k)
+                                }
+                            }
+                        }
+
+                        Label { text: "WX // PLACE" }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Field {
+                                id: place
+                                text: Feeds.conf.weather?.location ?? ""
+                                placeholder: "city, ~landmark or airport · empty = by IP"
+                                onAccepted: Feeds.setConf("weather", "location", text.trim())
+                                onCancelled: text = Feeds.conf.weather?.location ?? ""
+                            }
+                            Btn { text: "Set"; onClicked: place.accepted() }
+                        }
+                        Mono {
+                            visible: Feeds.confError !== ""
+                            Layout.fillWidth: true
+                            text: Feeds.confError
+                            color: Theme.danger; font.pixelSize: Math.round(Theme.small * root.k); wrapMode: Text.Wrap
+                        }
+                        Mono {
+                            Layout.fillWidth: true
+                            text: "from wttr.in, every 15 min · the place is kept in " + (Feeds.conf.path ?? "widgets.conf")
+                            color: Theme.faint; font.pixelSize: Math.round(Theme.label * root.k); Layout.topMargin: 6; wrapMode: Text.Wrap
+                        }
+                    }
+
+                    // ── NOOK: what the shell shows, homelab hosts ──
                     ColumnLayout {
                         id: nookTab
                         visible: Ui.controlTab === "nook"
@@ -1313,20 +1500,6 @@ Scope {
                             Field { id: newName; placeholder: "name"; Layout.preferredWidth: Math.round(120 * root.k); Layout.fillWidth: false; onAccepted: newHost.focusIn(); onCancelled: text = "" }
                             Field { id: newHost; placeholder: "host  or  host:port"; onAccepted: nookTab.addHost(); onCancelled: text = "" }
                             Btn { text: (Feeds.conf.srv ?? []).some(h => h.name === newName.text.trim()) ? "Save" : "Add"; hue: Theme.success; onClicked: nookTab.addHost() }
-                        }
-
-                        Label { text: "WX // PLACE" }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 6
-                            Field {
-                                id: place
-                                text: Feeds.conf.weather?.location ?? ""
-                                placeholder: "city, ~landmark or airport · empty = by IP"
-                                onAccepted: Feeds.setConf("weather", "location", text.trim())
-                                onCancelled: text = Feeds.conf.weather?.location ?? ""
-                            }
-                            Btn { text: "Set"; onClicked: place.accepted() }
                         }
 
                         Mono {
@@ -1429,7 +1602,7 @@ Scope {
                     Mono {
                         Layout.margins: 10
                         Layout.leftMargin: 14
-                        text: "↑↓ move · ⏎ press · ←→ level · del forget · tab / 1‥6 tabs · esc · SUPER A / C / N / ⇧B"
+                        text: "↑↓ move · ⏎ press · ←→ level · del forget · tab / 1‥7 tabs · esc · SUPER A / C / N / ⇧B / W"
                         color: Theme.faint; font.pixelSize: Math.round(Theme.label * root.k)
                     }
                 }

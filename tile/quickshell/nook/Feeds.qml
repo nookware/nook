@@ -10,6 +10,9 @@ Singleton {
     readonly property string feed: Quickshell.env("HOME") + "/.local/bin/nook-feed"
 
     property var weather: ({ ok: false })
+    // the bar's weather item, the control center's wx tab and the desktop widget all read it
+    readonly property bool wantWeather: Settings.shown("bar.weather") || Settings.shown("widget.weather")
+                                        || (Ui.controlOpen && Ui.controlTab === "wx")
     property var srv: ({ ok: false, hosts: [] })
     property var srvHist: ({})        // name → last 24 latencies in ms (-1 = down)
     property var cal: ({ ok: false })
@@ -34,9 +37,9 @@ Singleton {
             }
         }
     }
-    Timer { interval: 15 * 60000; running: Settings.shown("widget.weather"); repeat: true; triggeredOnStart: true; onTriggered: wx.running = true }
+    Timer { interval: 15 * 60000; running: root.wantWeather; repeat: true; triggeredOnStart: true; onTriggered: wx.running = true }
     // the shell starts before the wifi is up: a failed fetch tries again in 30 s, not 15 min
-    Timer { id: wxRetry; interval: 30000; onTriggered: if (Settings.shown("widget.weather")) wx.running = true }
+    Timer { id: wxRetry; interval: 30000; onTriggered: if (root.wantWeather) wx.running = true }
 
     // ── servers, every 10 s ──
     Process {

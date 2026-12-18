@@ -423,6 +423,29 @@ Scope {
                     Label { text: Stats.ram + "%"; color: Theme.ink; font.weight: Font.DemiBold; font.features: { "tnum": 1 } }
                 }
 
+                // ── weather: the condition icon (design system, two tones) and the temperature; the rain chance of
+                //    the next slot in blue once it reaches 50 %. Click = the control center's wx tab (SUPER W). ──
+                Pill {
+                    id: wxPill
+                    readonly property var w: Feeds.weather
+                    visible: Settings.shown("bar.weather") && w.ok === true
+                    hot: Ui.controlOpen && Ui.controlTab === "wx"
+                    onClicked: Ui.openControl("wx")
+                    Image {
+                        Layout.alignment: Qt.AlignVCenter
+                        source: Icons.weather(wxPill.w.icon ?? "cloudy")
+                        sourceSize: Qt.size(Theme.icon, Theme.icon)
+                        width: Theme.icon; height: Theme.icon
+                    }
+                    Label { text: (wxPill.w.temp ?? "") + "°"; color: Theme.ink; font.weight: Font.DemiBold; font.features: { "tnum": 1 } }
+                    Label {
+                        visible: (wxPill.w.rain ?? 0) >= 50
+                        text: wxPill.w.rain + "%"
+                        color: Theme.blue
+                        font.features: { "tnum": 1 }
+                    }
+                }
+
                 // ── clock: the overview and the control center's button. kb square · red time · date ·
                 //    battery bar. Click = control center (SUPER A), on the date = calendar (SUPER C), right-click = next layout (SUPER K),
                 //    middle-click = mute, scroll = volume ±5%. A glowing cyan top line while the panel is open. ──
