@@ -35,7 +35,7 @@ pkg_names() {
 
 pkg_has_name() {  # one distro package name, or @geist
   case "$1" in
-    @geist) fc-list : family 2>/dev/null | grep -qx 'Geist' ;;
+    @geist) fc-list : family 2>/dev/null | grep -x 'Geist' >/dev/null ;;
     @quickshell) have qs ;;
     @lazygit) have lazygit ;;
     @opencode) have opencode ;;

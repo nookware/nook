@@ -255,7 +255,7 @@ done
 # Geist for the interface, JetBrains Mono for fixed-width text (design system: mono only for
 # terminals and ASCII art); qt6ct needs absolute paths, so this file is written, not linked
 ui=Geist
-fc-list : family 2>/dev/null | grep -qx Geist || ui="Noto Sans"
+fc-list : family 2>/dev/null | grep -x Geist >/dev/null || ui="Noto Sans"
 font="$ui,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
 fixed="JetBrains Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
 # the palette's icons when they were built above, else Plasma's icon theme, else the first one installed
