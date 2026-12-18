@@ -599,7 +599,7 @@ Scope {
                             Text {
                                 Layout.preferredHeight: 52
                                 verticalAlignment: Text.AlignVCenter
-                                text: Feeds.weather.sym ?? ""
+                                text: (Feeds.weather.sym ?? "") + "\uFE0E"
                                 color: root.hue(Feeds.weather.hue)
                                 font.pixelSize: 40
                             }
@@ -623,20 +623,18 @@ Scope {
                         RowLayout {
                             Layout.fillWidth: true
                             Layout.topMargin: 4
-                            spacing: 0
+                            id: wxRow
+                            // equal slots, equal gaps, first and last at the panel's edges
+                            readonly property int slotW: 44
+                            spacing: wxNext.count > 1 ? Math.max(0, (parent.width - wxNext.count * slotW) / (wxNext.count - 1)) : 0
                             Repeater {
                                 id: wxNext
                                 model: Feeds.weather.next ?? []
-                                // the slots span the whole panel: first flush left, last flush right
                                 ColumnLayout {
                                     required property var modelData
-                                    required property int index
-                                    readonly property int al: index === 0 ? Qt.AlignLeft
-                                        : index === wxNext.count - 1 ? Qt.AlignRight : Qt.AlignHCenter
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 1
-                                    // a layout's max width defaults to its content's; lift it or fillWidth does nothing
-                                    Layout.maximumWidth: Number.POSITIVE_INFINITY
+                                    readonly property int al: Qt.AlignHCenter
+                                    Layout.preferredWidth: wxRow.slotW
+                                    Layout.maximumWidth: wxRow.slotW
                                     spacing: 1
                                     Mono { Layout.alignment: parent.al; text: modelData.h + "h"; color: Theme.faint; font.pixelSize: Theme.label }
                                     // fixed height: weather glyphs come from different fallback fonts with different line heights
@@ -644,7 +642,7 @@ Scope {
                                         Layout.alignment: parent.al
                                         Layout.preferredHeight: 24
                                         verticalAlignment: Text.AlignVCenter
-                                        text: modelData.sym; color: root.hue(modelData.hue); font.pixelSize: 18
+                                        text: modelData.sym + "\uFE0E"; color: root.hue(modelData.hue); font.pixelSize: 18
                                     }
                                     Mono { Layout.alignment: parent.al; text: modelData.t + "°"; color: Theme.ink }
                                     Mono {
