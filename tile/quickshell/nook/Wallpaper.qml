@@ -67,6 +67,16 @@ Scope {
                         font.family: Theme.mono
                         font.pixelSize: win.width > 2000 ? 22 : 16
                         lineHeight: 1.0
+                        // each row glows in its own hue, like separate neon tubes
+                        layer.enabled: true
+                        layer.effect: MultiEffect {
+                            shadowEnabled: true
+                            shadowColor: Theme.alpha(root.rowHues[index], 0.9)
+                            shadowBlur: 1.0
+                            shadowOpacity: 0.6
+                            shadowHorizontalOffset: 0
+                            shadowVerticalOffset: 0
+                        }
                     }
                 }
                 Text {
@@ -75,16 +85,6 @@ Scope {
                     color: Theme.faint
                     font.family: Theme.mono
                     font.pixelSize: Theme.small
-                }
-                // big ASCII glows harder
-                layer.enabled: true
-                layer.effect: MultiEffect {
-                    shadowEnabled: true
-                    shadowColor: Theme.alpha(Theme.red, 0.9)
-                    shadowBlur: 1.0
-                    shadowOpacity: 0.6
-                    shadowHorizontalOffset: 0
-                    shadowVerticalOffset: 0
                 }
             }
         }
