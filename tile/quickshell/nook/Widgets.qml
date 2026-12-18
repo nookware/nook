@@ -257,7 +257,8 @@ Scope {
         onShownChanged: arc.requestPaint()
         onHotChanged: arc.requestPaint()
         Layout.fillWidth: true
-        implicitHeight: arc.height + 4 + labelText.implicitHeight + (g.sub !== "" ? subText.implicitHeight : 0)
+        // the sub line always takes its room, so gauges with and without one line up in a row
+        implicitHeight: arc.height + 4 + labelText.implicitHeight + subText.implicitHeight
         Canvas {
             id: arc
             width: 78; height: 78
@@ -299,9 +300,9 @@ Scope {
         }
         Text {
             id: subText
-            visible: g.sub !== ""
+            opacity: g.sub !== "" ? 1 : 0
             anchors { horizontalCenter: arc.horizontalCenter; top: labelText.bottom }
-            text: g.sub
+            text: g.sub || " "
             color: g.subHue
             font { family: Theme.font; pixelSize: Theme.label; features: { "tnum": 1 } }
         }
