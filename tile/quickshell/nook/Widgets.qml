@@ -597,6 +597,8 @@ Scope {
                             Layout.fillWidth: true
                             spacing: 14
                             Text {
+                                Layout.preferredHeight: 52
+                                verticalAlignment: Text.AlignVCenter
                                 text: Feeds.weather.sym ?? ""
                                 color: root.hue(Feeds.weather.hue)
                                 font.pixelSize: 40
@@ -635,7 +637,13 @@ Scope {
                                     Layout.preferredWidth: 1
                                     spacing: 1
                                     Mono { Layout.alignment: parent.al; text: modelData.h + "h"; color: Theme.faint; font.pixelSize: Theme.label }
-                                    Text { Layout.alignment: parent.al; text: modelData.sym; color: root.hue(modelData.hue); font.pixelSize: 18 }
+                                    // fixed height: weather glyphs come from different fallback fonts with different line heights
+                                    Text {
+                                        Layout.alignment: parent.al
+                                        Layout.preferredHeight: 24
+                                        verticalAlignment: Text.AlignVCenter
+                                        text: modelData.sym; color: root.hue(modelData.hue); font.pixelSize: 18
+                                    }
                                     Mono { Layout.alignment: parent.al; text: modelData.t + "°"; color: Theme.ink }
                                     Mono {
                                         Layout.alignment: parent.al
