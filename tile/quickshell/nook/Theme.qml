@@ -17,7 +17,7 @@ Singleton {
     readonly property color muted: "#a8a8a8"     // secondary (8.2:1)
     readonly property color faint: "#7f7f7f"     // labels, placeholders, help (4.9:1)
     readonly property color dim:   "#626262"     // marks that are not text (3.2:1)
-    readonly property color onAccent: "#0d0d0d"  // text on a solid green, orange or red
+    readonly property color inkOnAccent: "#0d0d0d"  // text on a solid green, orange or red
 
     // ten neons
     readonly property color rose:   "#ff7a5c"   // media
