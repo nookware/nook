@@ -17,10 +17,16 @@ Scope {
     readonly property bool shown: Settings.shown("desk.cheatsheet")
     property bool peek: false
     property var groups: []
+    // two independent columns (no grid rows, so a short group leaves no hole): each group goes,
+    // in order, to the column with fewer rows so far
+    readonly property var cols: {
+        const c = [[], []], n = [0, 0];
+        for (const g of groups) { const i = n[1] < n[0] ? 1 : 0; c[i].push(g); n[i] += g.rows.length + 2; }
+        return c;
+    }
 
-    // two columns, filled row by row: apps | settings, windows | workspaces, system
     readonly property var order: ["apps", "settings", "windows", "workspaces", "system"]
-    readonly property var hues: ({ apps: Theme.cream, settings: Theme.aqua, windows: Theme.cyan, workspaces: Theme.blue, system: Theme.amber })
+    readonly property var hues: ({ apps: Theme.red, settings: Theme.gold, windows: Theme.cyan, workspaces: Theme.blue, system: Theme.amber })
 
     IpcHandler {
         target: "cheatsheet"
@@ -91,7 +97,7 @@ Scope {
     component Sheet: Rectangle {
         id: sheet
         property bool solid: false
-        implicitHeight: body.implicitHeight + 36
+        implicitHeight: body.implicitHeight + 44
         radius: Theme.radiusLg
         color: Theme.alpha(Theme.bg000, solid ? Theme.solid : 0.55)
         border.color: Theme.line
@@ -99,7 +105,7 @@ Scope {
 
         ColumnLayout {
             id: body
-            anchors { fill: parent; margins: 18 }
+            anchors { fill: parent; margins: 22 }
             spacing: 14
 
             RowLayout {
@@ -110,20 +116,26 @@ Scope {
                 Text { text: "HYPRLAND // CHEATSHEET"; color: Theme.faint; font.family: Theme.font; font.pixelSize: Theme.label; font.weight: Font.DemiBold; font.letterSpacing: Theme.tracking }
             }
 
-            GridLayout {
-                columns: 2
-                columnSpacing: 28
-                rowSpacing: 16
+            RowLayout {
+                spacing: 36
                 Layout.fillWidth: true
                 Repeater {
-                    model: root.groups
+                    model: root.cols
                     ColumnLayout {
-                        id: grp
+                        id: column
                         required property var modelData
                         Layout.alignment: Qt.AlignTop
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
-                        spacing: 5
+                        Layout.maximumWidth: Number.POSITIVE_INFINITY
+                        spacing: 18
+                Repeater {
+                    model: column.modelData
+                    ColumnLayout {
+                        id: grp
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 6
                         Text {
                             text: grp.modelData.name
                             color: grp.modelData.hue
@@ -152,6 +164,8 @@ Scope {
                         }
                     }
                 }
+                    }
+                }
             }
 
             Text {
@@ -175,7 +189,7 @@ Scope {
             exclusionMode: ExclusionMode.Ignore
             anchors { top: true; left: true }
             margins { top: 48; left: 56 }
-            implicitWidth: portrait ? 560 : 640
+            implicitWidth: portrait ? 640 : 780
             implicitHeight: wsheet.implicitHeight
             color: "transparent"
             Sheet { id: wsheet; anchors.fill: parent }
@@ -206,7 +220,7 @@ Scope {
             Sheet {
                 solid: true
                 anchors.centerIn: parent
-                width: over.portrait ? 560 : 640
+                width: over.portrait ? 640 : 780
                 height: implicitHeight
             }
         }

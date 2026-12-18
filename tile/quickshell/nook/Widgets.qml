@@ -257,7 +257,8 @@ Scope {
         onShownChanged: arc.requestPaint()
         onHotChanged: arc.requestPaint()
         Layout.fillWidth: true
-        implicitHeight: arc.height + 4 + labelText.implicitHeight + (g.sub !== "" ? subText.implicitHeight : 0)
+        // the sub line always takes its room, so gauges with and without one line up in a row
+        implicitHeight: arc.height + 4 + labelText.implicitHeight + subText.implicitHeight
         Canvas {
             id: arc
             width: 78; height: 78
@@ -299,9 +300,9 @@ Scope {
         }
         Text {
             id: subText
-            visible: g.sub !== ""
+            opacity: g.sub !== "" ? 1 : 0
             anchors { horizontalCenter: arc.horizontalCenter; top: labelText.bottom }
-            text: g.sub
+            text: g.sub || " "
             color: g.subHue
             font { family: Theme.font; pixelSize: Theme.label; features: { "tnum": 1 } }
         }
@@ -596,6 +597,8 @@ Scope {
                             Layout.fillWidth: true
                             spacing: 14
                             Text {
+                                Layout.preferredHeight: 52
+                                verticalAlignment: Text.AlignVCenter
                                 text: Feeds.weather.sym ?? ""
                                 color: root.hue(Feeds.weather.hue)
                                 font.pixelSize: 40
@@ -620,17 +623,32 @@ Scope {
                         RowLayout {
                             Layout.fillWidth: true
                             Layout.topMargin: 4
+                            spacing: 0
                             Repeater {
+                                id: wxNext
                                 model: Feeds.weather.next ?? []
+                                // the slots span the whole panel: first flush left, last flush right
                                 ColumnLayout {
                                     required property var modelData
+                                    required property int index
+                                    readonly property int al: index === 0 ? Qt.AlignLeft
+                                        : index === wxNext.count - 1 ? Qt.AlignRight : Qt.AlignHCenter
                                     Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    // a layout's max width defaults to its content's; lift it or fillWidth does nothing
+                                    Layout.maximumWidth: Number.POSITIVE_INFINITY
                                     spacing: 1
-                                    Mono { Layout.alignment: Qt.AlignHCenter; text: modelData.h + "h"; color: Theme.faint; font.pixelSize: Theme.label }
-                                    Text { Layout.alignment: Qt.AlignHCenter; text: modelData.sym; color: root.hue(modelData.hue); font.pixelSize: 18 }
-                                    Mono { Layout.alignment: Qt.AlignHCenter; text: modelData.t + "°"; color: Theme.ink }
+                                    Mono { Layout.alignment: parent.al; text: modelData.h + "h"; color: Theme.faint; font.pixelSize: Theme.label }
+                                    // fixed height: weather glyphs come from different fallback fonts with different line heights
+                                    Text {
+                                        Layout.alignment: parent.al
+                                        Layout.preferredHeight: 24
+                                        verticalAlignment: Text.AlignVCenter
+                                        text: modelData.sym; color: root.hue(modelData.hue); font.pixelSize: 18
+                                    }
+                                    Mono { Layout.alignment: parent.al; text: modelData.t + "°"; color: Theme.ink }
                                     Mono {
-                                        Layout.alignment: Qt.AlignHCenter
+                                        Layout.alignment: parent.al
                                         text: modelData.rain + "%"
                                         color: modelData.rain >= 50 ? Theme.blue : Theme.faint
                                         font.pixelSize: Theme.label
