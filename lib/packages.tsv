@@ -4,7 +4,7 @@
 #          (shell.zoxide …: one switch per tool in ./nook → shell), several with commas
 #   on     1 = picked by default when its part is picked, 0 = offered but off
 #   names  the distro's package name(s), space separated; - = not there (install by hand);
-#          @name = done by nook itself (@vt323 is downloaded, @quickshell built on Ubuntu,
+#          @name = done by nook itself (@geist is downloaded, @quickshell built on Ubuntu,
 #          @lazygit from COPR atim/lazygit, @opencode from npm or its installer,
 #          @satty as the Flatpak from its GitHub release)
 # Hyprland comes from COPR sdegler/hyprland (Fedora) or PPA cppiber/hyprland (Ubuntu); the
@@ -29,8 +29,8 @@ satty	tile.tools	1	edit screenshots: arrows, text, blur, crop (Ubuntu: the Flatp
 wl-clipboard	tile.tools	1	screenshots and the launcher to the clipboard	wl-clipboard	wl-clipboard	wl-clipboard	wl-clipboard
 clipman	tile.tools	1	keeps what you copied after the app you copied from closes	clipman	clipman	clipman	-
 dolphin	tile.tools	1	the file manager (SUPER E)	dolphin	dolphin	dolphin	dolphin
-jetbrains-mono	tile.look	1	JetBrains Mono, the font of everything	jetbrains-mono-fonts-all	fonts-jetbrains-mono	ttf-jetbrains-mono	jetbrains-mono-fonts
-vt323	tile.look	1	VT323 pixel font for headings (from Google Fonts)	@vt323	@vt323	@vt323	@vt323
+jetbrains-mono	tile.look	1	JetBrains Mono, for terminals and ASCII art	jetbrains-mono-fonts-all	fonts-jetbrains-mono	ttf-jetbrains-mono	jetbrains-mono-fonts
+geist	tile.look	1	Geist, the interface font (from Google Fonts)	@geist	@geist	@geist	@geist
 fzf	shell.fzf	1	the fuzzy finder behind this menu and the shell's Ctrl+R	fzf	fzf	fzf	fzf
 rsvg	tile.look	1	renders the login screen's wallpaper	librsvg2-tools	librsvg2-bin	librsvg	rsvg-convert
 git	shell.omz,shell.prompt-nook,shell.prompt-plain,shell.git	1	fetches oh-my-zsh and themes	git	git	git	git

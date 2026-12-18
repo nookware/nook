@@ -1,5 +1,6 @@
-# nook-tile · mako notifications, top-right. Ramen Sign.
-font=JetBrains Mono 10
+# nook-tile · mako notifications, top-right. Ramen Sign: Geist, cyan border,
+# low = grey, critical = red with a red square (traffic light: danger is red).
+font=Geist 10
 background-color=#0d0d0dee
 text-color=#f2f2f2
 border-color=#45c8e6
@@ -14,13 +15,13 @@ max-icon-size=32
 default-timeout=5000
 anchor=top-right
 layer=overlay
-format=<b>[i] %s</b>\n<span foreground="#a8a8a8">%b</span>
+format=<b>%s</b>\n<span foreground="#a8a8a8">%b</span>
 
 [urgency=low]
 border-color=#343434
-format=<b>[~] %s</b>\n<span foreground="#a8a8a8">%b</span>
+format=<span foreground="#a8a8a8"><b>%s</b></span>\n<span foreground="#7f7f7f">%b</span>
 
 [urgency=critical]
-border-color=#ff9a3c
+border-color=#ff6458
 default-timeout=0
-format=<b><span foreground="#ff9a3c">[!!]</span> %s</b>\n<span foreground="#a8a8a8">%b</span>
+format=<b><span foreground="#ff6458">■</span> %s</b>\n<span foreground="#a8a8a8">%b</span>

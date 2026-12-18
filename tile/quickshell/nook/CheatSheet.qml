@@ -17,10 +17,16 @@ Scope {
     readonly property bool shown: Settings.shown("desk.cheatsheet")
     property bool peek: false
     property var groups: []
+    // two independent columns (no grid rows, so a short group leaves no hole): each group goes,
+    // in order, to the column with fewer rows so far
+    readonly property var cols: {
+        const c = [[], []], n = [0, 0];
+        for (const g of groups) { const i = n[1] < n[0] ? 1 : 0; c[i].push(g); n[i] += g.rows.length + 2; }
+        return c;
+    }
 
-    // two columns, filled row by row: apps | settings, windows | workspaces, system
     readonly property var order: ["apps", "settings", "windows", "workspaces", "system"]
-    readonly property var hues: ({ apps: Theme.amber, settings: Theme.aqua, windows: Theme.cyan, workspaces: Theme.blue, system: Theme.red })
+    readonly property var hues: ({ apps: Theme.red, settings: Theme.gold, windows: Theme.cyan, workspaces: Theme.blue, system: Theme.amber })
 
     IpcHandler {
         target: "cheatsheet"
@@ -75,59 +81,66 @@ Scope {
     // pick up edits to nook.lua (Hyprland reloads it on save)
     Timer { interval: 15000; running: root.shown; repeat: true; onTriggered: binds.running = true }
 
-    // a key cap: radius-sm, 1px border and 10% tint in the group hue
+    // a key (Kbd): 20px, radius-sm, 1px border and a 10% tint in the group hue, uppercase label
     component Cap: Rectangle {
         property alias text: t.text
-        property color hue: Theme.cyan
-        implicitWidth: t.implicitWidth + 10
-        implicitHeight: 18
+        property color hue: Theme.focus
+        implicitWidth: Math.max(implicitHeight, t.implicitWidth + 12)
+        implicitHeight: Theme.controlSm
         radius: Theme.radiusSm
         color: Theme.alpha(hue, 0.10)
         border.width: 1
         border.color: Theme.alpha(hue, 0.55)
-        Text { id: t; anchors.centerIn: parent; color: parent.hue; font.family: Theme.font; font.pixelSize: Theme.label; font.bold: true }
+        Text { id: t; anchors.centerIn: parent; color: parent.hue; font.family: Theme.font; font.pixelSize: Theme.label; font.weight: Font.DemiBold; font.letterSpacing: 0.4 }
     }
 
     component Sheet: Rectangle {
         id: sheet
         property bool solid: false
-        implicitHeight: body.implicitHeight + 36
-        radius: Theme.radius
-        color: Theme.alpha(Theme.bg000, solid ? 0.94 : 0.55)
+        implicitHeight: body.implicitHeight + 44
+        radius: Theme.radiusLg
+        color: Theme.alpha(Theme.bg000, solid ? Theme.solid : 0.55)
         border.color: Theme.line
         border.width: 1
 
         ColumnLayout {
             id: body
-            anchors { fill: parent; margins: 18 }
+            anchors { fill: parent; margins: 22 }
             spacing: 14
 
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: "λ keybinds"; color: Theme.ink; font.family: Theme.pixel; font.pixelSize: 32 }
+                Text { text: "λ"; color: Theme.accent; font.family: Theme.font; font.pixelSize: Theme.display; font.weight: Font.DemiBold }
+                Text { text: "Keybinds"; color: Theme.ink; font.family: Theme.font; font.pixelSize: Theme.display; font.weight: Font.DemiBold }
                 Item { Layout.fillWidth: true }
-                Text { text: "╭─[ hyprland // cheatsheet ]─╮"; color: Theme.faint; font.family: Theme.font; font.pixelSize: Theme.small }
+                Text { text: "HYPRLAND // CHEATSHEET"; color: Theme.faint; font.family: Theme.font; font.pixelSize: Theme.label; font.weight: Font.DemiBold; font.letterSpacing: Theme.tracking }
             }
 
-            GridLayout {
-                columns: 2
-                columnSpacing: 28
-                rowSpacing: 16
+            RowLayout {
+                spacing: 36
                 Layout.fillWidth: true
                 Repeater {
-                    model: root.groups
+                    model: root.cols
                     ColumnLayout {
-                        id: grp
+                        id: column
                         required property var modelData
                         Layout.alignment: Qt.AlignTop
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
-                        spacing: 5
+                        Layout.maximumWidth: Number.POSITIVE_INFINITY
+                        spacing: 18
+                Repeater {
+                    model: column.modelData
+                    ColumnLayout {
+                        id: grp
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 6
                         Text {
                             text: grp.modelData.name
                             color: grp.modelData.hue
-                            font.family: Theme.font; font.pixelSize: Theme.label; font.bold: true
-                            font.letterSpacing: 1.2
+                            font.family: Theme.font; font.pixelSize: Theme.label; font.weight: Font.DemiBold
+                            font.letterSpacing: Theme.tracking
                         }
                         Repeater {
                             model: grp.modelData.rows
@@ -149,6 +162,8 @@ Scope {
                                 }
                             }
                         }
+                    }
+                }
                     }
                 }
             }
@@ -174,7 +189,7 @@ Scope {
             exclusionMode: ExclusionMode.Ignore
             anchors { top: true; left: true }
             margins { top: 48; left: 56 }
-            implicitWidth: portrait ? 560 : 640
+            implicitWidth: portrait ? 640 : 780
             implicitHeight: wsheet.implicitHeight
             color: "transparent"
             Sheet { id: wsheet; anchors.fill: parent }
@@ -205,7 +220,7 @@ Scope {
             Sheet {
                 solid: true
                 anchors.centerIn: parent
-                width: over.portrait ? 560 : 640
+                width: over.portrait ? 640 : 780
                 height: implicitHeight
             }
         }

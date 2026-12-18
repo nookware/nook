@@ -2,11 +2,11 @@
 //
 //   ┌ λ NOOK banner (fire → ice, diagonal) ─────────────────────────────┐
 //   │ user@host  kernel  uptime  ● status                              │
-//   │ λ ~/ > query▮                                                    │
-//   │ APPS // PINNED | MATCH              │ SYS // LIVE  bars, net     │
-//   │ [01] ▢ terminal ........... kitty   │ hexdump of what you type   │
+//   │ λ query|                                              3 results │
+//   │ APPS // PINNED | MATCH              │ SYS // LIVE  meters, net   │
+//   │ 1 ▢ terminal                 kitty  │ hexdump of what you type   │
 //   │ …                                   │ the cat                    │
-//   │ [ lock ] [ sleep ] [ reboot ] [ shutdown ]        ↑↓ nav · ⏎ run │
+//   │ Lock  Sleep  Restart  Shut down                   ↑↓ nav · ⏎ run │
 //   └──────────────────────────────────────────────────────────────────┘
 //
 // Keyboard only, the focus never leaves the prompt:
@@ -207,13 +207,13 @@ Scope {
 
     // ── power: click once to arm, again to run (lock and sleep run at once) ──
     readonly property var power: [
-        { id: "lock",     hue: "orange", key: Qt.Key_L, cap: "L", cmd: ["loginctl", "lock-session"], confirm: false,
+        { id: "lock",     hue: "cream",  kind: "plain",   key: Qt.Key_L, cap: "L", cmd: ["loginctl", "lock-session"], confirm: false,
           words: ["lock"] },
-        { id: "sleep",    hue: "blue",   key: Qt.Key_S, cap: "S", cmd: ["systemctl", "suspend"],     confirm: false,
+        { id: "sleep",    hue: "cyan",   kind: "plain",   key: Qt.Key_S, cap: "S", cmd: ["systemctl", "suspend"],     confirm: false,
           words: ["sleep", "suspend"] },
-        { id: "reboot",   hue: "gold",   key: Qt.Key_R, cap: "R", cmd: ["systemctl", "reboot"],      confirm: true,
+        { id: "reboot",   hue: "orange", kind: "warning", key: Qt.Key_R, cap: "R", cmd: ["systemctl", "reboot"],      confirm: true,
           words: ["reboot", "restart"] },
-        { id: "shutdown", hue: "rose",   key: Qt.Key_P, cap: "P", cmd: ["systemctl", "poweroff"],    confirm: true,
+        { id: "shutdown", hue: "red",    kind: "danger",  key: Qt.Key_P, cap: "P", cmd: ["systemctl", "poweroff"],    confirm: true,
           words: ["shutdown", "poweroff", "halt", "off"] }
     ]
     // typed power words: two letters are enough ("sh", "reb")
@@ -275,16 +275,50 @@ Scope {
         return lines.join("\n");
     }
 
+    // text in Geist; Art in JetBrains Mono (the banner, the hexdump, the cat: the only monospace)
     component Mono: Text {
         color: Theme.ink
         font.family: Theme.font
-        font.pixelSize: Math.round(12 * root.k)
+        font.pixelSize: Math.round(Theme.body * root.k)
+        font.features: { "tnum": 1 }
+    }
+    component Art: Text {
+        color: Theme.faint
+        font.family: Theme.mono
+        font.pixelSize: Math.round(Theme.label * root.k)
     }
     component Label: Mono {
         color: Theme.faint
         font.pixelSize: Math.round(Theme.label * root.k)
-        font.bold: true
-        font.letterSpacing: 1.2
+        font.weight: Font.DemiBold
+        font.letterSpacing: Theme.tracking * root.k
+        font.capitalization: Font.AllUppercase
+    }
+    // a 10-segment meter: lit segments ramp green → gold → orange → red, unlit ones bg-300
+    component Meter: RowLayout {
+        id: meter
+        property string name
+        property real value: 0          // 0–100
+        property string unit: "%"
+        spacing: Theme.gap
+        Mono { text: meter.name; color: Theme.muted; font.pixelSize: Math.round(Theme.small * root.k); Layout.preferredWidth: Math.round(26 * root.k) }
+        Row {
+            spacing: Theme.hair
+            Repeater {
+                model: 10
+                Rectangle {
+                    id: seg
+                    required property int index
+                    readonly property bool lit: index < Math.round(meter.value / 10)
+                    width: Math.round(8 * root.k); height: Math.round(6 * root.k)
+                    radius: 1
+                    color: lit ? Theme.heat(index / 9) : Theme.bg300
+                    layer.enabled: lit
+                    layer.effect: MultiEffect { shadowEnabled: true; shadowColor: seg.color; shadowBlur: 0.4; shadowOpacity: 0.6; shadowHorizontalOffset: 0; shadowVerticalOffset: 0 }
+                }
+            }
+        }
+        Mono { text: Math.round(meter.value) + meter.unit; color: Theme.ink; font.pixelSize: Math.round(Theme.small * root.k) }
     }
 
     HyprlandFocusGrab {
@@ -320,10 +354,10 @@ Scope {
             anchors.fill: card
             opacity: root.shown
             transform: Translate { y: (1 - root.shown) * 10 }
-            radius: Theme.radius
+            radius: Theme.radiusLg
             blur: 8
             spread: 0
-            color: Theme.alpha(Theme.cyan, 0.3)
+            color: Theme.alpha(Theme.focus, 0.3)
         }
 
         Rectangle {
@@ -333,10 +367,10 @@ Scope {
             x: Theme.edge; y: panel.halo
             width: Math.round(540 * root.k)
             implicitHeight: body.implicitHeight
-            radius: Theme.radius
+            radius: Theme.radiusLg
             color: Theme.bg100
             border.width: 1
-            border.color: Theme.cyan
+            border.color: Theme.focus
             clip: true
 
             ColumnLayout {
@@ -357,7 +391,7 @@ Scope {
                                 required property int index
                                 textFormat: Text.RichText
                                 text: root.bannerRow(index)
-                                font.family: Theme.font
+                                font.family: Theme.mono
                                 font.pixelSize: Math.round(10 * root.k)
                                 lineHeightMode: Text.FixedHeight
                                 lineHeight: Math.round(11 * root.k)
@@ -374,49 +408,66 @@ Scope {
                         spacing: 12
                         Text {
                             text: (Quickshell.env("USER") ?? "root") + "@" + (root.host || "nook")
-                            color: Theme.ink; font.family: Theme.pixel; font.pixelSize: Math.round(22 * root.k)
+                            color: Theme.ink; font.family: Theme.font; font.pixelSize: Math.round(Theme.title * root.k); font.weight: Font.DemiBold
                         }
-                        Mono { text: "kernel " + root.kernel.split("-")[0]; color: Theme.muted; font.pixelSize: Math.round(Theme.small * root.k) }
-                        Mono { text: "up " + root.uptime; color: Theme.muted; font.pixelSize: Math.round(Theme.small * root.k) }
-                        Mono { text: "● hyprland"; color: Theme.aqua; font.pixelSize: Math.round(Theme.small * root.k) }
+                        Mono { text: "kernel " + root.kernel.split("-")[0]; color: Theme.faint; font.pixelSize: Math.round(Theme.small * root.k) }
+                        Mono { text: "up " + root.uptime; color: Theme.faint; font.pixelSize: Math.round(Theme.small * root.k) }
+                        RowLayout {
+                            spacing: 6
+                            Rectangle {
+                                implicitWidth: Theme.status; implicitHeight: Theme.status; radius: 1; color: Theme.success
+                                layer.enabled: true
+                                layer.effect: MultiEffect { shadowEnabled: true; shadowColor: Theme.success; shadowBlur: 0.5; shadowOpacity: 0.8; shadowHorizontalOffset: 0; shadowVerticalOffset: 0 }
+                            }
+                            Mono { text: "hyprland"; color: Theme.muted; font.pixelSize: Math.round(Theme.small * root.k) }
+                        }
                     }
                 }
                 Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line; opacity: 0.8 }
 
-                // ── prompt ──
+                // ── search field: the red λ mark, the query, a cyan caret, the result count ──
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.margins: 16
                     Layout.topMargin: 12
                     Layout.bottomMargin: 12
-                    implicitHeight: Math.round(34 * root.k)
-                    radius: Theme.radiusSm
-                    color: Theme.bg000
+                    implicitHeight: Math.round(40 * root.k * 0.85)
+                    radius: Theme.radius
+                    color: Theme.bg200
                     border.width: 1
-                    border.color: Theme.cyan
+                    border.color: Theme.line
                     RowLayout {
-                        anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
-                        spacing: 8
-                        Mono { text: "λ ~/"; color: Theme.aqua; font.bold: true; font.pixelSize: Theme.body }
-                        Mono { text: ">"; color: Theme.faint; font.pixelSize: Theme.body }
+                        anchors { fill: parent; leftMargin: Theme.pad; rightMargin: Theme.pad }
+                        spacing: 10
+                        Mono { text: "λ"; color: Theme.accent; font.weight: Font.DemiBold; font.pixelSize: Math.round(Theme.title * root.k) }
+                        Item {
+                            Layout.fillWidth: true
+                            implicitHeight: input.implicitHeight
+                            Mono {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: input.text === ""
+                                text: "Search apps, tabs, power"
+                                color: Theme.faint
+                                font.pixelSize: Math.round(Theme.title * root.k * 0.9)
+                            }
                         TextInput {
                             id: input
-                            Layout.fillWidth: true
+                            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
                             text: root.query
                             onTextChanged: root.query = text
                             focus: true
                             color: Theme.ink
-                            selectionColor: Theme.cyan
-                            selectedTextColor: Theme.onAccent
+                            selectionColor: Theme.focus
+                            selectedTextColor: Theme.inkOnAccent
                             font.family: Theme.font
-                            font.pixelSize: Theme.body
+                            font.pixelSize: Math.round(Theme.title * root.k * 0.9)
                             cursorDelegate: Rectangle {
-                                width: Math.round(8 * root.k); height: Math.round(16 * root.k)
-                                color: Theme.aqua
+                                width: 2
+                                color: Theme.focus
                                 SequentialAnimation on opacity {
                                     loops: Animation.Infinite; running: Ui.launcherOpen
-                                    PropertyAction { value: 1 } PauseAnimation { duration: 525 }
-                                    PropertyAction { value: 0 } PauseAnimation { duration: 525 }
+                                    NumberAnimation { to: 1; duration: 0 } PauseAnimation { duration: 525 }
+                                    NumberAnimation { to: 0; duration: 0 } PauseAnimation { duration: 525 }
                                 }
                             }
                             Connections {
@@ -454,6 +505,13 @@ Scope {
                                 e.accepted = true;
                             }
                         }
+                        }
+                        Mono {
+                            visible: root.query !== ""
+                            text: root.results.length + (root.results.length === 1 ? " result" : " results")
+                            color: Theme.faint
+                            font.pixelSize: Math.round(Theme.small * root.k)
+                        }
                     }
                 }
 
@@ -473,7 +531,7 @@ Scope {
                         Label {
                             text: (root.tabMode ? "TABS // " + root.results.length + "  ⏎ show · ctrl w close"
                                    : root.query === "" ? "APPS // PINNED" : "APPS // MATCH · " + root.results.length)
-                                  + (root.results.length > root.maxRows ? "  [" + (root.offset + 1) + "–" + Math.min(root.results.length, root.offset + root.maxRows) + "]" : "")
+                                  + (root.results.length > root.maxRows ? "  ·  " + (root.offset + 1) + "–" + Math.min(root.results.length, root.offset + root.maxRows) : "")
                             Layout.bottomMargin: 5
                         }
                         Repeater {
@@ -486,17 +544,26 @@ Scope {
                                 readonly property bool selected: at === root.sel && root.zone === "apps"
                                 readonly property color hue: Theme[modelData.hue] ?? Theme.amber
                                 Layout.fillWidth: true
-                                implicitHeight: Math.round(24 * root.k)
-                                radius: Theme.radiusSm
-                                color: selected ? Theme.soft(Theme.cyan) : rowArea.containsMouse ? Theme.bg300 : "transparent"
-                                border.width: selected ? 1 : 0
-                                border.color: Theme.cyan
+                                implicitHeight: Math.round(Theme.control * root.k * 0.86)
+                                radius: Theme.radius
+                                color: selected ? Theme.soft(Theme.focus) : rowArea.containsMouse ? Theme.bg200 : Theme.alpha(Theme.bg200, 0)
+                                Behavior on color { ColorAnimation { duration: Theme.fast } }
+                                // the current row: a 2px cyan edge on the left
+                                Rectangle {
+                                    visible: row.selected
+                                    anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+                                    width: Theme.focusRing
+                                    color: Theme.focus
+                                }
                                 RowLayout {
-                                    anchors { fill: parent; leftMargin: 6; rightMargin: 6 }
-                                    spacing: 8
+                                    anchors { fill: parent; leftMargin: 10; rightMargin: 8 }
+                                    spacing: 10
+                                    // alt + this number runs the row
                                     Mono {
-                                        text: "[" + String(row.at + 1).padStart(2, "0") + "]"
-                                        color: row.selected ? Theme.cyan : Theme.faint
+                                        text: row.index + 1
+                                        color: row.selected ? Theme.focus : Theme.faint
+                                        font.pixelSize: Math.round(Theme.small * root.k)
+                                        Layout.preferredWidth: Math.round(10 * root.k)
                                     }
                                     Image {
                                         source: Icons.url(row.modelData.power ? "power" : row.modelData.tab ? "globe" : root.iconOf(row.modelData.entry, row.modelData.hue), row.hue.toString())
@@ -505,13 +572,19 @@ Scope {
                                         layer.enabled: true
                                         layer.effect: MultiEffect { shadowEnabled: true; shadowColor: row.hue; shadowBlur: 0.4; shadowOpacity: 0.6; shadowHorizontalOffset: 0; shadowVerticalOffset: 0 }
                                     }
-                                    Mono { text: row.modelData.label + (row.modelData.power && root.armed === row.modelData.power.id ? "?" : ""); color: row.hue; Layout.maximumWidth: Math.round(150 * root.k); elide: Text.ElideRight; font.bold: !!row.modelData.power && root.armed === row.modelData.power.id }
-                                    Mono { text: ".".repeat(60); color: Theme.faint; Layout.fillWidth: true; clip: true; elide: Text.ElideNone }
+                                    Mono {
+                                        readonly property bool armedRow: !!row.modelData.power && root.armed === row.modelData.power.id
+                                        text: row.modelData.label + (armedRow ? "?" : "")
+                                        color: armedRow ? Theme.danger : Theme.ink
+                                        font.weight: row.selected || armedRow ? Font.DemiBold : Font.Normal
+                                        Layout.fillWidth: true; elide: Text.ElideRight
+                                    }
                                     Mono {
                                         text: row.modelData.tab ? root.hostOf(row.modelData.tab.url)
                                             : !row.modelData.power ? root.binOf(row.modelData.entry)
                                             : root.armed === row.modelData.power.id ? "⏎ again" : "alt " + row.modelData.power.cap.toLowerCase()
-                                        color: row.modelData.power && root.armed === row.modelData.power.id ? Theme.orange : Theme.muted
+                                        color: row.modelData.power && root.armed === row.modelData.power.id ? Theme.danger : Theme.faint
+                                        font.pixelSize: Math.round(Theme.small * root.k)
                                         Layout.maximumWidth: Math.round(90 * root.k); elide: Text.ElideRight
                                     }
                                 }
@@ -527,7 +600,7 @@ Scope {
                         Mono {
                             visible: root.results.length === 0
                             text: root.query === "" ? "no pinned apps · edit config/apps.conf" : "λ: command not found: " + root.query
-                            color: root.query === "" ? Theme.faint : Theme.orange
+                            color: root.query === "" ? Theme.faint : Theme.warning
                             font.pixelSize: Math.round(Theme.small * root.k)
                             Layout.leftMargin: 6
                         }
@@ -546,47 +619,29 @@ Scope {
                         Layout.alignment: Qt.AlignTop
                         spacing: 2
                         Label { text: "SYS // LIVE"; Layout.bottomMargin: 5 }
-                        Repeater {
-                            model: [
-                                { k: "cpu", v: Stats.cpu, hue: Theme.amber, unit: "%" },
-                                { k: "ram", v: Stats.ram, hue: Theme.aqua, unit: "%" },
-                                { k: "gpu", v: Stats.gpu, hue: Theme.blue, unit: "%" },
-                                { k: "tmp", v: Math.min(100, Stats.temp), hue: Theme.red, unit: "°" }
-                            ]
-                            Text {
-                                required property var modelData
-                                textFormat: Text.RichText
-                                font.family: Theme.font; font.pixelSize: Math.round(Theme.small * root.k)
-                                text: `<span style="color:${Theme.muted}">${modelData.k} </span>`
-                                    + `<span style="color:${Theme.faint}">[</span>`
-                                    + `<span style="color:${modelData.hue}">${"█".repeat(Math.round(modelData.v / 10))}</span>`
-                                    + `<span style="color:${Theme.faint}">${"░".repeat(10 - Math.round(modelData.v / 10))}]</span>`
-                                    + `<span style="color:${Theme.ink}"> ${modelData.v}${modelData.unit}</span>`
-                            }
+                        Meter { name: "cpu"; value: Stats.cpu }
+                        Meter { name: "ram"; value: Stats.ram }
+                        Meter { name: "gpu"; value: Stats.gpu }
+                        Meter { name: "tmp"; value: Math.min(100, Stats.temp); unit: "°" }
+                        Text {
+                            textFormat: Text.RichText
+                            font.family: Theme.font; font.pixelSize: Math.round(Theme.small * root.k)
+                            text: `<span style="color:${Theme.muted}">net&nbsp;&nbsp;</span><span style="color:${Theme.ink}">↓ ${Stats.rate(Stats.rx)}&nbsp;&nbsp;↑ ${Stats.rate(Stats.tx)}</span>`
                         }
                         Text {
                             textFormat: Text.RichText
                             font.family: Theme.font; font.pixelSize: Math.round(Theme.small * root.k)
-                            text: `<span style="color:${Theme.muted}">net </span><span style="color:${Theme.cyan}">↓ ${Stats.rate(Stats.rx)} ↑ ${Stats.rate(Stats.tx)}</span>`
+                            text: `<span style="color:${Theme.muted}">ws&nbsp;&nbsp;&nbsp;</span><span style="color:${Theme.ink}">${Hyprland.workspaces.values.length} open · on ${Hyprland.focusedMonitor?.activeWorkspace?.id ?? "?"}</span>`
                         }
-                        Text {
-                            textFormat: Text.RichText
-                            font.family: Theme.font; font.pixelSize: Math.round(Theme.small * root.k)
-                            text: `<span style="color:${Theme.muted}">ws  </span><span style="color:${Theme.gold}">${Hyprland.workspaces.values.length} open · on ${Hyprland.focusedMonitor?.activeWorkspace?.id ?? "?"}</span>`
-                        }
-                        Mono {
+                        Art {
                             Layout.topMargin: 8
                             text: root.hexdump(root.query)
-                            color: Theme.faint
-                            font.pixelSize: Math.round(Theme.label * root.k)
                             lineHeightMode: Text.FixedHeight
                             lineHeight: Math.round(14 * root.k)
                         }
-                        Mono {
+                        Art {
                             Layout.topMargin: 8
                             text: " /\\_/\\  \n( o.o ) \n > ^ <  \n/  λ  \\ "
-                            color: Theme.faint
-                            font.pixelSize: Math.round(Theme.label * root.k)
                             lineHeightMode: Text.FixedHeight
                             lineHeight: Math.round(11 * root.k)
                         }
@@ -595,7 +650,8 @@ Scope {
 
                 Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line; opacity: 0.8 }
 
-                // ── footer: bracketed power buttons ──
+                // ── footer: power buttons. Lock and sleep are plain, restart is caution (orange outline),
+                //    shut down is destructive (red outline); armed they fill solid and glow ──
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.margins: 16
@@ -608,31 +664,38 @@ Scope {
                             id: pw
                             required property var modelData
                             required property int index
-                            readonly property color hue: Theme[modelData.hue]
+                            readonly property bool plain: modelData.kind === "plain"
+                            readonly property color hue: modelData.kind === "danger" ? Theme.danger : modelData.kind === "warning" ? Theme.warning : Theme.ink
                             readonly property bool armedHere: root.armed === modelData.id
                             readonly property bool picked: root.zone === "power" && root.psel === index
-                            implicitWidth: pwText.implicitWidth + pwKey.implicitWidth + 20
-                            implicitHeight: Math.round(22 * root.k)
-                            radius: Theme.radiusSm
-                            color: armedHere ? hue : pwArea.containsMouse || picked ? Theme.soft(hue) : "transparent"
-                            border.width: picked ? 2 : 1
-                            border.color: picked ? Theme.cyan : hue
+                            implicitWidth: pwText.implicitWidth + pwKey.implicitWidth + 24
+                            implicitHeight: Math.round(Theme.controlSm * root.k)
+                            radius: Theme.radius
+                            color: armedHere ? hue
+                                 : plain ? (pwArea.containsMouse ? Theme.bg300 : Theme.bg200)
+                                 : pwArea.containsMouse ? Theme.soft(hue) : Theme.alpha(hue, 0)
+                            border.width: picked ? Theme.focusRing : 1
+                            border.color: picked ? Theme.focus : armedHere ? hue : plain ? Theme.line : hue
+                            Behavior on color { ColorAnimation { duration: Theme.fast } }
+                            layer.enabled: armedHere
+                            layer.effect: MultiEffect { shadowEnabled: true; shadowColor: pw.hue; shadowBlur: 0.7; shadowOpacity: 0.6; shadowHorizontalOffset: 0; shadowVerticalOffset: 0 }
                             Row {
                                 anchors.centerIn: parent
                                 spacing: 4
                                 Mono {
                                     id: pwText
-                                    text: pw.armedHere ? pw.modelData.id + "?" : pw.modelData.id
-                                    color: pw.armedHere ? Theme.onAccent : pw.hue
+                                    readonly property string word: ({ lock: "Lock", sleep: "Sleep", reboot: "Restart", shutdown: "Shut down" })[pw.modelData.id]
+                                    text: pw.armedHere ? word + "?" : word
+                                    color: pw.armedHere ? Theme.inkOnAccent : pw.hue
                                     font.pixelSize: Math.round(Theme.small * root.k)
-                                    font.bold: pw.armedHere
+                                    font.weight: Font.DemiBold
                                 }
                                 // the alt key, as a faint cap
                                 Mono {
                                     id: pwKey
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "alt " + pw.modelData.cap.toLowerCase()
-                                    color: pw.armedHere ? Theme.onAccent : Theme.faint
+                                    color: pw.armedHere ? Theme.inkOnAccent : Theme.faint
                                     font.pixelSize: Math.round(Theme.label * root.k)
                                 }
                             }
@@ -645,7 +708,7 @@ Scope {
                             ? (root.armed !== "" ? "⏎ again: " + root.armed : "←→ ⏎ · tab apps")
                             : root.armed !== "" ? "⏎ again: " + root.armed
                             : "↑↓ ⏎ · tab power"
-                        color: root.armed !== "" ? Theme.orange : Theme.faint
+                        color: root.armed !== "" ? Theme.danger : Theme.faint
                         font.pixelSize: Math.round(Theme.label * root.k)
                     }
                 }

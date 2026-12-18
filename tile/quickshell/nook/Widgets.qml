@@ -126,7 +126,7 @@ Scope {
     function hue(n) { return Theme[n] ?? Theme.muted }
     // a dish's kind from nook-feed mensa → its hue: plants green-ish, fish blue, meat stays quiet
     function dishHue(kind) {
-        return kind === "vegan" ? Theme.aqua : kind === "veggie" ? Theme.gold : kind === "fisch" ? Theme.blue : Theme.muted;
+        return kind === "vegan" ? Theme.green : kind === "veggie" ? Theme.gold : kind === "fisch" ? Theme.blue : Theme.muted;
     }
     // "today", "tmrw", or the weekday
     function dayLabel(ts) {
@@ -163,7 +163,8 @@ Scope {
         }
     }
 
-    // panel: bg-100, radius-md, 1px line, uppercase label header with a status on the right
+    // card: surface-glass, radius-md, 1px line; a SectionLabel header (AREA // WHAT, a hairline)
+    // with the status on the right
     component Panel: Rectangle {
         id: panel
         property string title
@@ -173,42 +174,62 @@ Scope {
         Layout.fillWidth: true
         implicitHeight: col.implicitHeight + 2 * Theme.pad
         radius: Theme.radius
-        color: Theme.alpha(Theme.bg100, 0.82)
+        color: Theme.alpha(Theme.bg100, Theme.glass)
         border.width: 1
         border.color: Theme.line
         ColumnLayout {
             id: col
             anchors { fill: parent; margins: Theme.pad }
-            spacing: 8
+            spacing: Theme.gap
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: panel.title; color: Theme.faint; font.family: Theme.font; font.pixelSize: Theme.label; font.bold: true; font.letterSpacing: 1.2 }
-                Item { Layout.fillWidth: true }
-                Text { text: panel.status; color: panel.statusHue; font.family: Theme.font; font.pixelSize: Theme.label }
+                spacing: Theme.gap
+                Text { text: panel.title; color: Theme.faint; font.family: Theme.font; font.pixelSize: Theme.label; font.weight: Font.DemiBold; font.letterSpacing: Theme.tracking; font.capitalization: Font.AllUppercase }
+                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
+                Text { visible: panel.status !== ""; text: panel.status; color: panel.statusHue; font.family: Theme.font; font.pixelSize: Theme.small; font.features: { "tnum": 1 } }
             }
             ColumnLayout { id: inner; Layout.fillWidth: true; spacing: 4 }
         }
     }
+    // text in Geist with tabular figures; Art for the ASCII parts (block digits, braille sparklines)
     component Mono: Text {
         color: Theme.muted
         font.family: Theme.font
         font.pixelSize: Theme.small
+        font.features: { "tnum": 1 }
     }
-    component BarRow: RowLayout {
-        property string name
-        property int pct
-        property color hue
-        property string extra: ""
-        Layout.fillWidth: true
-        Mono { text: parent.name.padEnd(5, " "); color: Theme.muted }
-        Mono { text: "[" + Stats.bar(parent.pct, 16) + "]"; color: parent.hue }
-        Mono { text: String(parent.pct).padStart(3, " ") + "%"; color: Theme.ink }
-        Item { Layout.fillWidth: true }
-        Mono { text: parent.extra; color: Theme.faint }
+    component Art: Text {
+        color: Theme.muted
+        font.family: Theme.mono
+        font.pixelSize: Theme.small
+    }
+    // a status square (squares, never dots); hollow = a group
+    component Mark: Rectangle {
+        property color hue: Theme.muted
+        property bool hollow: false
+        implicitWidth: Theme.status; implicitHeight: Theme.status
+        radius: 1
+        color: hollow ? "transparent" : hue
+        border.width: hollow ? 1 : 0
+        border.color: hue
+    }
+    // a small square-ended bar for a value in a row: heat-ramp hue, soft glow
+    component MiniBar: Rectangle {
+        property real value: 0                   // 0–100
+        implicitWidth: 56; implicitHeight: 6
+        radius: 1
+        color: Theme.bg300
+        Rectangle {
+            id: mbFill
+            height: parent.height
+            width: parent.width * Math.max(0, Math.min(100, parent.value)) / 100
+            radius: 1
+            color: root.heat(parent.value / 100)
+        }
     }
 
-    // cool → hot along the neons, for gauges and meters: aqua · gold · orange · red
-    readonly property var heatStops: [[0, Theme.aqua], [0.5, Theme.gold], [0.75, Theme.orange], [1, Theme.red]]
+    // the heat ramp, a traffic light for load: green · gold · orange · red
+    readonly property var heatStops: [[0, Theme.green], [0.5, Theme.gold], [0.75, Theme.orange], [1, Theme.red]]
     function heat(t) {
         t = Math.max(0, Math.min(1, t));
         const s = root.heatStops;
@@ -222,7 +243,8 @@ Scope {
         return s[s.length - 1][1];
     }
 
-    // a 270° arc of segments, each lit in the heat colour of its place, glowing in the hue of the value
+    // a 270° arc for one headline value, in the heat-ramp hue of the value, glowing. The value sits
+    // centred in the ring, the label below the ring (never inside the arc's opening), then the sub line.
     component Gauge: Item {
         id: g
         property real value: 0
@@ -231,13 +253,12 @@ Scope {
         property color subHue: Theme.faint
         property real shown: value
         Behavior on shown { NumberAnimation { duration: 700; easing.type: Easing.OutCubic } }
-        // repaint (and recolour the glow) only when a segment turns on or off, not every frame
-        readonly property int n: 22
-        readonly property int lit: Math.round(shown / 100 * n)
-        readonly property color hot: root.heat(lit / n)
-        onLitChanged: arc.requestPaint()
+        readonly property color hot: root.heat(shown / 100)
+        onShownChanged: arc.requestPaint()
+        onHotChanged: arc.requestPaint()
         Layout.fillWidth: true
-        implicitHeight: arc.height + subText.implicitHeight + 2
+        // the sub line always takes its room, so gauges with and without one line up in a row
+        implicitHeight: arc.height + 4 + labelText.implicitHeight + subText.implicitHeight
         Canvas {
             id: arc
             width: 78; height: 78
@@ -245,47 +266,45 @@ Scope {
             onPaint: {
                 const ctx = getContext("2d");
                 ctx.reset();
-                const n = g.n, lit = g.lit, cx = width / 2, cy = height / 2, r = width / 2 - 6;
-                const start = 0.75 * Math.PI, span = 1.5 * Math.PI, step = span / n;
-                ctx.lineWidth = 7;
-                for (let i = 0; i < n; i++) {
-                    ctx.strokeStyle = i < lit ? root.heat(i / (n - 1)).toString() : Theme.bg300.toString();
-                    ctx.beginPath();
-                    ctx.arc(cx, cy, r, start + i * step + step * 0.12, start + (i + 1) * step - step * 0.12);
-                    ctx.stroke();
+                const cx = width / 2, cy = height / 2, r = width / 2 - 5;
+                const start = 0.75 * Math.PI, span = 1.5 * Math.PI;
+                ctx.lineWidth = 6;
+                ctx.lineCap = "butt";
+                ctx.strokeStyle = Theme.bg300.toString();
+                ctx.beginPath(); ctx.arc(cx, cy, r, start, start + span); ctx.stroke();
+                const v = Math.max(0, Math.min(1, g.shown / 100));
+                if (v > 0) {
+                    ctx.strokeStyle = g.hot.toString();
+                    ctx.beginPath(); ctx.arc(cx, cy, r, start, start + span * v); ctx.stroke();
                 }
-                // thin inner ring: where the value is
-                ctx.lineWidth = 1.5;
-                ctx.strokeStyle = Theme.alpha(g.hot, 0.5).toString();
-                ctx.beginPath();
-                ctx.arc(cx, cy, r - 8, start, start + span * lit / n);
-                ctx.stroke();
             }
             layer.enabled: true
             layer.effect: MultiEffect {
                 shadowEnabled: true; shadowColor: g.hot
-                shadowBlur: 0.7; shadowOpacity: 0.55
+                shadowBlur: 0.6; shadowOpacity: 0.55
                 shadowHorizontalOffset: 0; shadowVerticalOffset: 0
             }
         }
         Text {
-            anchors { horizontalCenter: arc.horizontalCenter; verticalCenter: arc.verticalCenter; verticalCenterOffset: -2 }
-            text: Math.round(g.shown)
-            color: g.hot
-            font { family: Theme.font; pixelSize: 20; bold: true }
+            anchors.centerIn: arc
+            text: Math.round(g.shown) + "%"
+            color: Theme.ink
+            font { family: Theme.font; pixelSize: 20; weight: Font.DemiBold; features: { "tnum": 1 } }
         }
         Text {
-            anchors { horizontalCenter: arc.horizontalCenter; bottom: arc.bottom; bottomMargin: 2 }
+            id: labelText
+            anchors { horizontalCenter: arc.horizontalCenter; top: arc.bottom; topMargin: 4 }
             text: g.label
-            color: Theme.muted
-            font { family: Theme.font; pixelSize: Theme.label; bold: true; letterSpacing: 1.2 }
+            color: Theme.faint
+            font { family: Theme.font; pixelSize: Theme.label; weight: Font.DemiBold; letterSpacing: Theme.tracking; capitalization: Font.AllUppercase }
         }
         Text {
             id: subText
-            anchors { horizontalCenter: arc.horizontalCenter; top: arc.bottom; topMargin: 2 }
-            text: g.sub
+            opacity: g.sub !== "" ? 1 : 0
+            anchors { horizontalCenter: arc.horizontalCenter; top: labelText.bottom }
+            text: g.sub || " "
             color: g.subHue
-            font { family: Theme.font; pixelSize: Theme.label }
+            font { family: Theme.font; pixelSize: Theme.label; features: { "tnum": 1 } }
         }
     }
 
@@ -428,11 +447,11 @@ Scope {
                         visible: root.showTime
                         title: "TIME // LOCAL"
                         status: "wk" + root.isoWeek(clock.date)
-                        statusHue: Theme.red
+                        statusHue: Theme.accent
                         // the digits fill the panel's width: the font size follows from the longest row
                         TextMetrics {
                             id: clockMetrics
-                            font.family: Theme.font
+                            font.family: Theme.mono
                             font.pixelSize: 100
                             text: root.blockRows(Qt.formatDateTime(clock.date, "HH:mm"))
                                       .reduce((a, b) => b.replace(/\s+$/, "").length > a.length ? b.replace(/\s+$/, "") : a, "")
@@ -449,7 +468,7 @@ Scope {
                                     required property int index
                                     text: modelData.replace(/\s+$/, "")
                                     color: root.clockHues[index]
-                                    font.family: Theme.font
+                                    font.family: Theme.mono
                                     font.pixelSize: clockDigits.px
                                     lineHeight: 1.0
                                 }
@@ -480,14 +499,14 @@ Scope {
                             Gauge {
                                 value: Stats.cpu; label: "CPU"
                                 sub: Stats.temp > 0 ? Stats.temp + "°c" : ""
-                                subHue: Stats.temp >= 80 ? Theme.orange : Theme.faint
+                                subHue: Stats.temp >= 80 ? Theme.danger : Theme.faint
                             }
                             Gauge { value: Stats.ram; label: "RAM" }
                             Gauge {
                                 visible: sysPanel.hasGpu
                                 value: Stats.gpu; label: "GPU"
                                 sub: Stats.gpuTemp + "°c"
-                                subHue: Stats.gpuTemp >= 80 ? Theme.orange : Theme.faint
+                                subHue: Stats.gpuTemp >= 80 ? Theme.danger : Theme.faint
                             }
                             Gauge {
                                 visible: sysPanel.hasGpu
@@ -503,7 +522,7 @@ Scope {
                             spacing: 8
                             Mono { text: "disk"; color: Theme.muted }
                             HeatBar { value: Stats.disk }
-                            Mono { text: String(Stats.disk).padStart(3, " ") + "%"; color: root.heat(Stats.disk / 100) }
+                            Mono { text: Stats.disk + "%"; color: Theme.ink; horizontalAlignment: Text.AlignRight; Layout.preferredWidth: 32 }
                         }
                         Item {
                             Layout.fillWidth: true
@@ -529,7 +548,7 @@ Scope {
                         Mono {
                             Layout.fillWidth: true
                             text: root.player?.trackTitle ?? ""
-                            color: Theme.ink; font.pixelSize: Theme.body; font.bold: true
+                            color: Theme.ink; font.pixelSize: Theme.body; font.weight: Font.DemiBold
                             elide: Text.ElideRight
                         }
                         Mono {
@@ -538,18 +557,22 @@ Scope {
                             elide: Text.ElideRight
                         }
                         RowLayout {
-                            spacing: 10
+                            spacing: Theme.gap
                             Repeater {
                                 model: [
-                                    { t: "[◀◀]", f: () => root.player?.previous() },
-                                    { t: root.player?.isPlaying ? "[ ▮▮ ]" : "[ ▶ ]", f: () => root.player?.togglePlaying() },
-                                    { t: "[▶▶]", f: () => root.player?.next() }
+                                    { t: "◀◀", f: () => root.player?.previous() },
+                                    { t: root.player?.isPlaying ? "▮▮" : "▶", f: () => root.player?.togglePlaying(), main: true },
+                                    { t: "▶▶", f: () => root.player?.next() }
                                 ]
-                                Mono {
+                                Rectangle {
                                     required property var modelData
-                                    text: modelData.t
-                                    color: btn.containsMouse ? Theme.rose : Theme.muted
-                                    MouseArea { id: btn; anchors.fill: parent; hoverEnabled: true; onClicked: parent.modelData.f() }
+                                    implicitWidth: 36; implicitHeight: Theme.controlSm + 4
+                                    radius: Theme.radius
+                                    color: btn.containsMouse ? Theme.bg300 : Theme.bg200
+                                    border.width: 1
+                                    border.color: modelData.main ? Theme.rose : Theme.line
+                                    Mono { anchors.centerIn: parent; text: parent.modelData.t; color: parent.modelData.main ? Theme.rose : Theme.ink }
+                                    MouseArea { id: btn; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: parent.modelData.f() }
                                 }
                             }
                         }
@@ -574,7 +597,9 @@ Scope {
                             Layout.fillWidth: true
                             spacing: 14
                             Text {
-                                text: Feeds.weather.sym ?? ""
+                                Layout.preferredHeight: 52
+                                verticalAlignment: Text.AlignVCenter
+                                text: (Feeds.weather.sym ?? "") + "\uFE0E"
                                 color: root.hue(Feeds.weather.hue)
                                 font.pixelSize: 40
                             }
@@ -583,7 +608,7 @@ Scope {
                                 Text {
                                     text: (Feeds.weather.temp ?? "") + "°"
                                     color: Theme.ink
-                                    font { family: Theme.font; pixelSize: 28; bold: true }
+                                    font { family: Theme.font; pixelSize: 28; weight: Font.DemiBold }
                                 }
                                 Mono { text: Feeds.weather.desc ?? "" }
                             }
@@ -598,17 +623,30 @@ Scope {
                         RowLayout {
                             Layout.fillWidth: true
                             Layout.topMargin: 4
+                            id: wxRow
+                            // equal slots, equal gaps, first and last at the panel's edges
+                            readonly property int slotW: 44
+                            spacing: wxNext.count > 1 ? Math.max(0, (parent.width - wxNext.count * slotW) / (wxNext.count - 1)) : 0
                             Repeater {
+                                id: wxNext
                                 model: Feeds.weather.next ?? []
                                 ColumnLayout {
                                     required property var modelData
-                                    Layout.fillWidth: true
+                                    readonly property int al: Qt.AlignHCenter
+                                    Layout.preferredWidth: wxRow.slotW
+                                    Layout.maximumWidth: wxRow.slotW
                                     spacing: 1
-                                    Mono { Layout.alignment: Qt.AlignHCenter; text: modelData.h + "h"; color: Theme.faint; font.pixelSize: Theme.label }
-                                    Text { Layout.alignment: Qt.AlignHCenter; text: modelData.sym; color: root.hue(modelData.hue); font.pixelSize: 18 }
-                                    Mono { Layout.alignment: Qt.AlignHCenter; text: modelData.t + "°"; color: Theme.ink }
+                                    Mono { Layout.alignment: parent.al; text: modelData.h + "h"; color: Theme.faint; font.pixelSize: Theme.label }
+                                    // fixed height: weather glyphs come from different fallback fonts with different line heights
+                                    Text {
+                                        Layout.alignment: parent.al
+                                        Layout.preferredHeight: 24
+                                        verticalAlignment: Text.AlignVCenter
+                                        text: modelData.sym + "\uFE0E"; color: root.hue(modelData.hue); font.pixelSize: 18
+                                    }
+                                    Mono { Layout.alignment: parent.al; text: modelData.t + "°"; color: Theme.ink }
                                     Mono {
-                                        Layout.alignment: Qt.AlignHCenter
+                                        Layout.alignment: parent.al
                                         text: modelData.rain + "%"
                                         color: modelData.rain >= 50 ? Theme.blue : Theme.faint
                                         font.pixelSize: Theme.label
@@ -627,7 +665,7 @@ Scope {
                         visible: root.showSrv
                         title: "SRV // HOMELAB"
                         status: up + "/" + all.length + " up"
-                        statusHue: up === all.length ? Theme.aqua : Theme.orange
+                        statusHue: up === all.length ? Theme.success : Theme.danger
                         Repeater {
                             model: srvPanel.hosts
                             ColumnLayout {
@@ -639,29 +677,27 @@ Scope {
                                 spacing: 3
                                 RowLayout {
                                     Layout.fillWidth: true
-                                    Mono {
-                                        text: hostBlock.modelData.group ? "◆" : "●"
-                                        color: hostBlock.modelData.up ? Theme.aqua : Theme.orange
-                                    }
-                                    Mono { text: hostBlock.modelData.name.padEnd(14, " "); color: Theme.ink }
-                                    Mono {
+                                    spacing: Theme.gap
+                                    Mark { hollow: !!hostBlock.modelData.group; hue: hostBlock.modelData.up ? Theme.success : Theme.danger }
+                                    Mono { text: hostBlock.modelData.name; color: Theme.ink; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.preferredWidth: 104 }
+                                    Art {
                                         visible: !hostBlock.modelData.group
                                         text: Stats.spark((Feeds.srvHist[hostBlock.modelData.name] ?? []).map(v => Math.max(0, v)).slice(-16))
-                                        color: hostBlock.modelData.up ? Theme.blue : Theme.orange
+                                        color: hostBlock.modelData.up ? Theme.blue : Theme.danger
                                         font.pixelSize: 13
                                     }
                                     Item { Layout.fillWidth: true }
                                     Mono {
                                         visible: hostBlock.svcs.length > 0
                                         text: hostBlock.svcUp + "/" + hostBlock.svcs.length
-                                        color: hostBlock.svcUp === hostBlock.svcs.length ? Theme.faint : Theme.orange
+                                        color: hostBlock.svcUp === hostBlock.svcs.length ? Theme.faint : Theme.danger
                                     }
                                     Mono {
                                         visible: !hostBlock.modelData.group
                                         text: hostBlock.modelData.up
                                             ? (hostBlock.modelData.ms < 10 ? hostBlock.modelData.ms.toFixed(1) : Math.round(hostBlock.modelData.ms)) + "ms"
                                             : "down"
-                                        color: hostBlock.modelData.up ? (hostBlock.modelData.ms >= 100 ? Theme.gold : Theme.muted) : Theme.orange
+                                        color: hostBlock.modelData.up ? (hostBlock.modelData.ms >= 100 ? Theme.warning : Theme.muted) : Theme.danger
                                     }
                                 }
                                 // the host's services: a dot each, the name; hover for latency / HTTP code
@@ -676,22 +712,22 @@ Scope {
                                         Rectangle {
                                             id: chip
                                             required property var modelData
-                                            readonly property color hue: !modelData.up ? Theme.orange
-                                                : modelData.ms >= 500 ? Theme.gold : Theme.aqua
+                                            readonly property color hue: !modelData.up ? Theme.danger
+                                                : modelData.ms >= 500 ? Theme.warning : Theme.success
                                             width: chipText.implicitWidth + 10
                                             height: chipText.implicitHeight + 4
                                             radius: Theme.radiusSm
-                                            color: modelData.up ? (chipHover.containsMouse ? Theme.bg300 : Theme.bg200) : Theme.soft(Theme.orange)
+                                            color: modelData.up ? (chipHover.containsMouse ? Theme.bg300 : Theme.bg200) : Theme.soft(Theme.danger)
                                             border.width: 1
-                                            border.color: modelData.up ? Theme.alpha(chip.hue, 0.18) : Theme.orange
+                                            border.color: modelData.up ? Theme.alpha(chip.hue, 0.18) : Theme.danger
                                             Text {
                                                 id: chipText
                                                 anchors.centerIn: parent
                                                 textFormat: Text.StyledText
-                                                text: "<font color='" + chip.hue + "'>●</font> " + (chipHover.containsMouse
+                                                text: "<font color='" + chip.hue + "'>■</font> " + (chipHover.containsMouse
                                                     ? (chip.modelData.up ? Math.round(chip.modelData.ms) + "ms" + (chip.modelData.code ? " · " + chip.modelData.code : "") : "down")
                                                     : chip.modelData.name)
-                                                color: chip.modelData.up ? Theme.muted : Theme.orange
+                                                color: chip.modelData.up ? Theme.muted : Theme.danger
                                                 font { family: Theme.font; pixelSize: Theme.label }
                                             }
                                             MouseArea { id: chipHover; anchors.fill: parent; hoverEnabled: true }
@@ -713,12 +749,12 @@ Scope {
                         status: !first ? "" : first.allday ? root.dayLabel(first.start) + " · all day"
                             : first.start <= now ? "now · until " + Qt.formatTime(new Date(first.end * 1000), "HH:mm")
                             : "in " + root.until(first.start - now)
-                        statusHue: first && first.start <= now ? Theme.aqua : Theme.red
+                        statusHue: first && first.start <= now ? Theme.success : Theme.accent
                         Mono {
                             visible: calPanel.c.ok !== true
                             Layout.fillWidth: true
-                            text: "[!!] " + (calPanel.c.error ?? "")
-                            color: Theme.orange
+                            text: (calPanel.c.error ?? "")
+                            color: Theme.danger
                             wrapMode: Text.Wrap
                         }
                         Mono {
@@ -733,9 +769,15 @@ Scope {
                                 required property int index
                                 Layout.fillWidth: true
                                 Mono {
-                                    text: root.dayLabel(modelData.start).padEnd(6, " ")
-                                        + (modelData.allday ? "  ···" : Qt.formatTime(new Date(modelData.start * 1000), "HH:mm"))
-                                    color: index === 0 ? Theme.red : Theme.muted
+                                    text: root.dayLabel(modelData.start)
+                                    color: index === 0 ? Theme.accent : Theme.faint
+                                    Layout.preferredWidth: 40
+                                }
+                                Mono {
+                                    text: modelData.allday ? "all day" : Qt.formatTime(new Date(modelData.start * 1000), "HH:mm")
+                                    color: index === 0 ? Theme.accent : Theme.muted
+                                    font.weight: index === 0 ? Font.DemiBold : Font.Normal
+                                    Layout.preferredWidth: 46
                                 }
                                 Mono {
                                     Layout.fillWidth: true
@@ -764,12 +806,12 @@ Scope {
                         visible: root.showMensa
                         title: "MENSA // X"
                         status: day ? root.dayLabel(day) : ""
-                        statusHue: day && root.dayLabel(day) === "today" ? Theme.red : Theme.muted
+                        statusHue: day && root.dayLabel(day) === "today" ? Theme.accent : Theme.muted
                         Mono {
                             visible: mensaPanel.m.ok !== true
                             Layout.fillWidth: true
-                            text: "[!!] " + (mensaPanel.m.error ?? "")
-                            color: Theme.orange
+                            text: (mensaPanel.m.error ?? "")
+                            color: Theme.danger
                             wrapMode: Text.Wrap
                         }
                         Mono {
@@ -785,8 +827,9 @@ Scope {
                                 spacing: 8
                                 Mono {
                                     Layout.alignment: Qt.AlignTop
-                                    text: (modelData.kind || "·").padEnd(8, " ")
+                                    text: modelData.kind || "·"
                                     color: root.dishHue(modelData.kind)
+                                    Layout.preferredWidth: 52
                                 }
                                 Mono {
                                     Layout.fillWidth: true
@@ -804,7 +847,7 @@ Scope {
                             visible: (mensaPanel.m.soup ?? "") !== ""
                             Layout.fillWidth: true
                             spacing: 8
-                            Mono { text: "suppe   "; color: Theme.amber }
+                            Mono { text: "suppe"; color: Theme.amber; Layout.preferredWidth: 52 }
                             Mono { Layout.fillWidth: true; text: mensaPanel.m.soup ?? ""; color: Theme.ink; elide: Text.ElideRight }
                         }
                         Mono {
@@ -821,13 +864,18 @@ Scope {
                         visible: root.showProc
                         title: "PROC // TOP"
                         status: root.armed ? "click again = kill " + root.armed : "click = kill"
-                        statusHue: root.armed ? Theme.orange : Theme.faint
+                        statusHue: root.armed ? Theme.danger : Theme.faint
+                        // a table: header in label style on a hairline, numbers right-aligned
                         RowLayout {
                             Layout.fillWidth: true
-                            Mono { text: "    pid"; color: Theme.faint; font.pixelSize: Theme.label }
-                            Mono { Layout.fillWidth: true; text: "name"; color: Theme.faint; font.pixelSize: Theme.label }
-                            Mono { text: "cpu            ram"; color: Theme.faint; font.pixelSize: Theme.label }
+                            spacing: Theme.gap
+                            component Head: Mono { color: Theme.faint; font.pixelSize: Theme.label; font.weight: Font.DemiBold; font.letterSpacing: Theme.tracking; font.capitalization: Font.AllUppercase }
+                            Head { text: "pid"; Layout.preferredWidth: 44; horizontalAlignment: Text.AlignRight }
+                            Head { text: "name"; Layout.fillWidth: true }
+                            Head { text: "cpu"; color: Theme.ink; Layout.preferredWidth: 56 + Theme.gap + 34 }
+                            Head { text: "ram"; Layout.preferredWidth: 40; horizontalAlignment: Text.AlignRight }
                         }
+                        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
                         Repeater {
                             model: Feeds.procs
                             Item {
@@ -836,23 +884,23 @@ Scope {
                                 readonly property bool safe: root.protectedProcs.indexOf(modelData.name) >= 0
                                 readonly property bool armed: root.armed === modelData.pid
                                 Layout.fillWidth: true
-                                implicitHeight: cells.implicitHeight
+                                implicitHeight: cells.implicitHeight + 6
+                                Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: prow.armed ? Theme.soft(Theme.danger) : hover.containsMouse && !prow.safe ? Theme.bg200 : Theme.alpha(Theme.bg200, 0) }
                                 RowLayout {
                                   id: cells
                                   anchors.fill: parent
-                                  Mono { text: prow.modelData.pid.padStart(7, " "); color: Theme.faint }
+                                  spacing: Theme.gap
+                                  Mono { text: prow.modelData.pid; color: Theme.faint; Layout.preferredWidth: 44; horizontalAlignment: Text.AlignRight }
                                   Mono {
                                       Layout.fillWidth: true
-                                      text: prow.armed ? "[kill " + prow.modelData.name + "?]" : prow.modelData.name
-                                      color: prow.armed ? Theme.orange : hover.containsMouse && !prow.safe ? Theme.rose : Theme.ink
+                                      text: prow.armed ? "kill " + prow.modelData.name + "?" : prow.modelData.name
+                                      color: prow.armed ? Theme.danger : Theme.ink
+                                      font.weight: prow.armed ? Font.DemiBold : Font.Normal
                                       elide: Text.ElideRight
                                   }
-                                  Mono {
-                                      text: "[" + Stats.bar(Math.min(100, prow.modelData.cpu), 8) + "]"
-                                      color: prow.modelData.cpu >= 80 ? Theme.orange : Theme.amber
-                                  }
-                                  Mono { text: (Math.round(prow.modelData.cpu) + "%").padStart(5, " "); color: Theme.ink }
-                                  Mono { text: (prow.modelData.mem.toFixed(1) + "%").padStart(6, " "); color: Theme.faint }
+                                  MiniBar { value: Math.min(100, prow.modelData.cpu) }
+                                  Mono { text: Math.round(prow.modelData.cpu) + "%"; color: Theme.muted; Layout.preferredWidth: 34; horizontalAlignment: Text.AlignRight }
+                                  Mono { text: prow.modelData.mem.toFixed(1) + "%"; color: Theme.faint; Layout.preferredWidth: 40; horizontalAlignment: Text.AlignRight }
                                 }
                                 MouseArea {
                                     id: hover
@@ -881,7 +929,7 @@ Scope {
                                 readonly property var r: modelData
                                 Layout.fillWidth: true
                                 implicitHeight: gcells.implicitHeight + 2
-                                Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: ghover.containsMouse ? Theme.bg300 : "transparent" }
+                                Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: ghover.containsMouse ? Theme.bg200 : Theme.alpha(Theme.bg200, 0) }
                                 RowLayout {
                                     id: gcells
                                     anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
@@ -933,8 +981,8 @@ Scope {
                         Mono {
                             visible: (Feeds.todo.errors ?? []).length > 0
                             Layout.fillWidth: true
-                            text: "[!!] " + (Feeds.todo.errors ?? []).join(" · ")
-                            color: Theme.orange
+                            text: (Feeds.todo.errors ?? []).join(" · ")
+                            color: Theme.danger
                             wrapMode: Text.Wrap
                         }
                         // pull requests: review requests first, then mine; click opens it
@@ -944,12 +992,12 @@ Scope {
                                 id: prow2
                                 required property var modelData
                                 readonly property var p: modelData
-                                readonly property color ciHue: p.ci === "success" ? Theme.aqua
-                                    : p.ci === "failure" || p.ci === "error" ? Theme.orange
-                                    : p.ci === "pending" || p.ci === "expected" ? Theme.gold : Theme.faint
+                                readonly property color ciHue: p.ci === "success" ? Theme.success
+                                    : p.ci === "failure" || p.ci === "error" ? Theme.danger
+                                    : p.ci === "pending" || p.ci === "expected" ? Theme.warning : Theme.faint
                                 Layout.fillWidth: true
                                 implicitHeight: prcells.implicitHeight + 2
-                                Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: prhover.containsMouse ? Theme.bg300 : "transparent" }
+                                Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: prhover.containsMouse ? Theme.bg200 : Theme.alpha(Theme.bg200, 0) }
                                 RowLayout {
                                     id: prcells
                                     anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
@@ -966,7 +1014,7 @@ Scope {
                                             font.pixelSize: Theme.label
                                         }
                                     }
-                                    Mono { text: "●"; color: prow2.ciHue; visible: prow2.p.ci !== "" }
+                                    Mark { hue: prow2.ciHue; visible: prow2.p.ci !== "" }
                                     Mono {
                                         Layout.fillWidth: true
                                         text: prow2.p.title
@@ -1007,22 +1055,22 @@ Scope {
                                 readonly property bool over: t.due > 0 && t.due < clock.date.getTime() / 1000
                                 readonly property bool soon: root.dueSoon(t)
                                 // iCalendar: 1–4 high, 5 medium, 6–9 low, 0 none
-                                readonly property color prioHue: t.prio >= 1 && t.prio <= 4 ? Theme.orange
+                                readonly property color prioHue: t.prio >= 1 && t.prio <= 4 ? Theme.warning
                                     : t.prio === 5 ? Theme.gold : Theme.faint
                                 Layout.fillWidth: true
                                 implicitHeight: tcells.implicitHeight + 2
-                                Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: thover.containsMouse ? Theme.bg300 : "transparent" }
+                                Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: thover.containsMouse ? Theme.bg200 : Theme.alpha(Theme.bg200, 0) }
                                 RowLayout {
                                     id: tcells
                                     anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
                                     spacing: 6
-                                    Mono { text: "□"; color: trow.prioHue }
+                                    Mark { hue: trow.prioHue; hollow: true; implicitWidth: 8; implicitHeight: 8 }
                                     Mono { Layout.fillWidth: true; text: trow.t.title; color: Theme.ink; elide: Text.ElideRight }
                                     Mono {
                                         visible: trow.t.due > 0
                                         text: trow.over ? "overdue" : root.dayLabel(trow.t.due)
                                             + (trow.t.allday ? "" : " " + Qt.formatTime(new Date(trow.t.due * 1000), "HH:mm"))
-                                        color: trow.over ? Theme.orange : trow.soon ? Theme.red : Theme.muted
+                                        color: trow.over ? Theme.danger : trow.soon ? Theme.warning : Theme.muted
                                     }
                                     Mono { text: trow.t.list.toLowerCase(); color: Theme.faint; font.pixelSize: Theme.label; Layout.maximumWidth: 70; elide: Text.ElideRight }
                                 }
@@ -1053,12 +1101,12 @@ Scope {
                         visible: root.showVuln
                         title: "VULN // HOMELAB"
                         status: v.ok !== true ? "" : crit + high === 0 ? "clean" : crit + " crit · " + high + " high"
-                        statusHue: crit > 0 ? Theme.orange : high > 0 ? Theme.gold : Theme.aqua
+                        statusHue: crit > 0 ? Theme.danger : high > 0 ? Theme.warning : Theme.success
                         Mono {
                             visible: vulnPanel.v.ok !== true
                             Layout.fillWidth: true
-                            text: (vulnPanel.v.pending ? "··· " : "[!!] ") + (vulnPanel.v.error ?? "")
-                            color: vulnPanel.v.pending ? Theme.faint : Theme.orange
+                            text: (vulnPanel.v.pending ? "··· " : "") + (vulnPanel.v.error ?? "")
+                            color: vulnPanel.v.pending ? Theme.faint : Theme.danger
                             wrapMode: Text.Wrap
                         }
                         // severity strip: every critical / high CVE of all images as one bar, fixable ones bright
@@ -1072,10 +1120,10 @@ Scope {
                             readonly property int highFix: root.vulnCount("high", true)
                             Repeater {
                                 model: [
-                                    { n: vulnPanel.critFix, c: Theme.orange, a: 1 },
-                                    { n: vulnPanel.crit - vulnPanel.critFix, c: Theme.orange, a: 0.35 },
-                                    { n: parent.highFix, c: Theme.gold, a: 1 },
-                                    { n: vulnPanel.high - parent.highFix, c: Theme.gold, a: 0.35 }
+                                    { n: vulnPanel.critFix, c: Theme.danger, a: 1 },
+                                    { n: vulnPanel.crit - vulnPanel.critFix, c: Theme.danger, a: 0.35 },
+                                    { n: parent.highFix, c: Theme.warning, a: 1 },
+                                    { n: vulnPanel.high - parent.highFix, c: Theme.warning, a: 0.35 }
                                 ]
                                 Rectangle {
                                     required property var modelData
@@ -1101,8 +1149,8 @@ Scope {
                                 spacing: 2
                                 RowLayout {
                                     Layout.fillWidth: true
-                                    Mono { text: "◆"; color: vhost.h.error ? Theme.orange : Theme.cyan }
-                                    Mono { text: vhost.h.name; color: Theme.ink }
+                                    Mark { hollow: true; hue: vhost.h.error ? Theme.danger : Theme.muted }
+                                    Mono { text: vhost.h.name; color: Theme.ink; font.weight: Font.DemiBold }
                                     Mono { text: (vhost.h.images ?? []).length + " img"; color: Theme.faint; font.pixelSize: Theme.label }
                                     Item { Layout.fillWidth: true }
                                     Mono {
@@ -1113,7 +1161,7 @@ Scope {
                                     Mono {
                                         visible: !!vhost.h.apt
                                         text: "apt " + (vhost.h.apt?.security ?? 0) + "s/" + (vhost.h.apt?.updates ?? 0)
-                                        color: (vhost.h.apt?.security ?? 0) > 0 ? Theme.orange : Theme.faint
+                                        color: (vhost.h.apt?.security ?? 0) > 0 ? Theme.danger : Theme.faint
                                     }
                                     Mono { visible: vhost.h.apt?.reboot === true; text: "⟳"; color: Theme.gold }
                                 }
@@ -1122,7 +1170,7 @@ Scope {
                                     Layout.fillWidth: true
                                     Layout.leftMargin: 14
                                     text: vhost.h.error ?? ""
-                                    color: Theme.orange
+                                    color: Theme.danger
                                     font.pixelSize: Theme.label
                                     elide: Text.ElideRight
                                 }
@@ -1139,7 +1187,7 @@ Scope {
                                         Layout.fillWidth: true
                                         Layout.leftMargin: 14
                                         implicitHeight: vcells.implicitHeight + 2
-                                        Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: vhover.containsMouse ? Theme.bg300 : "transparent" }
+                                        Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: vhover.containsMouse ? Theme.bg200 : Theme.alpha(Theme.bg200, 0) }
                                         RowLayout {
                                             id: vcells
                                             anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
@@ -1160,13 +1208,13 @@ Scope {
                                             Mono {
                                                 visible: vrow.c > 0
                                                 text: "C" + vrow.c
-                                                color: (vrow.i.fixable?.critical ?? 0) > 0 ? Theme.orange : Theme.alpha(Theme.orange, 0.55)
-                                                font.bold: (vrow.i.fixable?.critical ?? 0) > 0
+                                                color: (vrow.i.fixable?.critical ?? 0) > 0 ? Theme.danger : Theme.alpha(Theme.danger, 0.55)
+                                                font.weight: (vrow.i.fixable?.critical ?? 0) > 0 ? Font.DemiBold : Font.Normal
                                             }
                                             Mono {
                                                 visible: vrow.hi > 0
                                                 text: "H" + vrow.hi
-                                                color: (vrow.i.fixable?.high ?? 0) > 0 ? Theme.gold : Theme.alpha(Theme.gold, 0.55)
+                                                color: (vrow.i.fixable?.high ?? 0) > 0 ? Theme.warning : Theme.alpha(Theme.warning, 0.55)
                                             }
                                             Mono { visible: vrow.i.update === true; text: "↑"; color: Theme.cyan }
                                         }
@@ -1192,7 +1240,7 @@ Scope {
                             visible: vulnPanel.v.ok === true
                             Layout.topMargin: 2
                             text: "scanned " + root.until(vulnPanel.age) + " ago · bright = fix available · ↑ = newer image"
-                            color: vulnPanel.age > 36 * 3600 ? Theme.orange : Theme.faint
+                            color: vulnPanel.age > 36 * 3600 ? Theme.danger : Theme.faint
                             font.pixelSize: Theme.label
                         }
                     }

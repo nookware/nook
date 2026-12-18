@@ -56,7 +56,7 @@ Scope {
         for (const n of [...new Set(order)]) {
             const m = root.mon(n);
             const who = n === root.fresh ? "the new screen · " : n === root.here ? "this screen · " : "";
-            list.push({ id: "only " + n, key: "only " + n, hue: n === root.fresh ? Theme.gold : Theme.blue,
+            list.push({ id: "only " + n, key: "only " + n, hue: n === root.fresh ? Theme.gold : Theme.cream,
                         text: [who + n, root.label(m), root.size(m)].filter(x => x).join(" · ") + ", the others off", args: ["only", n] });
         }
         return list;
@@ -100,14 +100,14 @@ Scope {
 
     component Cap: Rectangle {
         property alias text: t.text
-        property color hue: Theme.cyan
-        implicitWidth: Math.max(18, t.implicitWidth + 10)
-        implicitHeight: 18
+        property color hue: Theme.focus
+        implicitWidth: Math.max(implicitHeight, t.implicitWidth + 12)
+        implicitHeight: Theme.controlSm
         radius: Theme.radiusSm
         color: Theme.alpha(hue, 0.10)
         border.width: 1
         border.color: Theme.alpha(hue, 0.55)
-        Text { id: t; anchors.centerIn: parent; color: parent.hue; font.family: Theme.font; font.pixelSize: Theme.label; font.bold: true }
+        Text { id: t; anchors.centerIn: parent; color: parent.hue; font.family: Theme.font; font.pixelSize: Theme.label; font.weight: Font.DemiBold }
     }
 
     Variants {
@@ -143,8 +143,8 @@ Scope {
                 anchors.centerIn: parent
                 width: 660
                 height: body.implicitHeight + 36
-                radius: Theme.radius
-                color: Theme.alpha(Theme.bg000, 0.94)
+                radius: Theme.radiusLg
+                color: Theme.alpha(Theme.bg000, Theme.solid)
                 border.color: root.fresh ? Theme.gold : Theme.line
                 border.width: 1
                 MouseArea { anchors.fill: parent }   // clicks on the panel don't close it
@@ -156,9 +156,10 @@ Scope {
 
                     RowLayout {
                         Layout.fillWidth: true
-                        Text { text: "λ screens"; color: Theme.ink; font.family: Theme.pixel; font.pixelSize: 32 }
+                        Text { text: "λ"; color: Theme.accent; font.family: Theme.font; font.pixelSize: Theme.display; font.weight: Font.DemiBold }
+                        Text { text: "Screens"; color: Theme.ink; font.family: Theme.font; font.pixelSize: Theme.display; font.weight: Font.DemiBold }
                         Item { Layout.fillWidth: true }
-                        Text { text: "╭─[ now: " + root.current + " ]─╮"; color: Theme.faint; font.family: Theme.font; font.pixelSize: Theme.small }
+                        Text { text: "NOW // " + root.current.toUpperCase(); color: Theme.faint; font.family: Theme.font; font.pixelSize: Theme.label; font.weight: Font.DemiBold; font.letterSpacing: Theme.tracking }
                     }
 
                     // the screen that was just plugged in
@@ -166,7 +167,7 @@ Scope {
                         visible: root.fresh !== ""
                         Layout.fillWidth: true
                         spacing: 10
-                        Text { text: "new screen"; color: Theme.gold; font.family: Theme.font; font.pixelSize: Theme.body; font.bold: true }
+                        Text { text: "New screen"; color: Theme.gold; font.family: Theme.font; font.pixelSize: Theme.body; font.weight: Font.DemiBold }
                         Text { text: root.fresh; color: Theme.ink; font.family: Theme.font; font.pixelSize: Theme.body }
                         Text {
                             Layout.fillWidth: true
@@ -185,10 +186,15 @@ Scope {
                             readonly property bool active: index === root.sel
                             Layout.fillWidth: true
                             implicitHeight: 34
-                            radius: Theme.radiusSm
-                            color: active ? Theme.alpha(modelData.hue, 0.16) : "transparent"
-                            border.width: active ? 1 : 0
-                            border.color: Theme.alpha(modelData.hue, 0.7)
+                            radius: Theme.radius
+                            color: active ? Theme.soft(Theme.focus) : Theme.alpha(Theme.bg200, 0)
+                            Behavior on color { ColorAnimation { duration: Theme.fast } }
+                            Rectangle {
+                                visible: row.active
+                                anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+                                width: Theme.focusRing
+                                color: Theme.focus
+                            }
                             RowLayout {
                                 anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
                                 spacing: 10
@@ -196,7 +202,7 @@ Scope {
                                 Text {
                                     text: row.modelData.key.split(" ")[0]
                                     color: row.modelData.hue
-                                    font.family: Theme.font; font.pixelSize: Theme.body; font.bold: true
+                                    font.family: Theme.font; font.pixelSize: Theme.body; font.weight: Font.DemiBold
                                     Layout.preferredWidth: 86
                                 }
                                 Text {
@@ -206,11 +212,11 @@ Scope {
                                     elide: Text.ElideRight
                                     font.family: Theme.font; font.pixelSize: Theme.small
                                 }
-                                Text {
+                                RowLayout {
                                     visible: row.modelData.id === root.current
-                                    text: "● now"
-                                    color: Theme.faint
-                                    font.family: Theme.font; font.pixelSize: Theme.label
+                                    spacing: 6
+                                    Rectangle { implicitWidth: Theme.status; implicitHeight: Theme.status; radius: 1; color: Theme.success }
+                                    Text { text: "now"; color: Theme.faint; font.family: Theme.font; font.pixelSize: Theme.small }
                                 }
                             }
                             MouseArea {
