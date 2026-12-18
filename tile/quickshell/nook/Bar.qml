@@ -1,5 +1,5 @@
-// The bar: a 30px strip flush on the bottom edge, its modules as pills inside it.
-//   λ nook · workspaces · window title ··························· cpu/ram · ● clock · date ▮▮▮▯ · power
+// The bar: a 28px strip flush on the bottom edge, its modules as bar items inside it (Ramen Sign).
+//   λ nook · workspaces | app  title ························· cpu ▁▃▅ · mem | ■ 19:42 date ▬ · ⏻
 // The clock pill is also the control center's button: sound, net, bluetooth, the tray apps and the
 // nook tab sit behind it (ControlCenter.qml).
 import Quickshell
@@ -61,7 +61,7 @@ Scope {
     readonly property bool hasBatt: batt.isLaptopBattery
     readonly property real pct: batt.percentage > 1 ? batt.percentage / 100 : batt.percentage
     readonly property bool charging: batt.state === UPowerDeviceState.Charging || batt.state === UPowerDeviceState.FullyCharged
-    readonly property color battHue: charging ? Theme.aqua : pct <= 0.15 ? Theme.orange : pct <= 0.3 ? Theme.gold : Theme.ink
+    readonly property color battHue: charging ? Theme.success : pct <= 0.15 ? Theme.danger : pct <= 0.3 ? Theme.warning : Theme.ink
     readonly property color kbHue: kb === "de" ? Theme.gold : Theme.aqua
 
     // Hyprland 0.57 takes Lua dispatchers over IPC
@@ -69,50 +69,66 @@ Scope {
     function openMenu() { Ui.toggleLauncher() }
 
     // one bar module, drawn in the pill style picked in the nook tab (Settings.pillStyle):
-    //   box      bg-100 at 88%, 1px line, radius-md        round    the same as a capsule
-    //   glass    see-through, no line, a highlight on top  chip     solid dark, a coloured bar on the left
-    //   tab      rises from the screen edge, round on top  neon     no fill, a glowing outline tube
-    //   bracket  no fill, four [ ] corner marks            under    no fill, a neon underline
-    //   text     nothing at all, just the glowing text
-    // accent (λ nook, power) is solid red in the filled styles and red in the open ones;
-    // hot (its panel is open, hover) turns the outline / marks cyan.
+    //   sign     the design system's bar item: no fill, no line; hover bg-200; open = bg-200 and a
+    //            glowing cyan line on its top edge (the side the panel opens to)        (default)
+    //   box      bg-100, 1px line, radius-md          round    the same as a capsule
+    //   glass    see-through, a highlight on top      chip     solid dark, a coloured bar on the left
+    //   tab      rises from the screen edge           neon     no fill, a glowing outline tube
+    //   under    no fill, a neon underline            text     nothing at all, just the glowing text
+    // accent (λ nook) is solid red with a red glow in every style; icon (⏻) is a red icon in a
+    // pill-high square that tints red on hover.
     component Pill: Rectangle {
         id: pill
         default property alias content: row.data
         property bool hot: false
         property bool accent: false
+        property bool icon: false
         readonly property string look: Settings.pillStyle
         readonly property bool filled: ["box", "round", "glass", "chip", "tab"].indexOf(look) >= 0
-        readonly property bool lit: hot || area.containsMouse
-        // an accent pill in an open style (bracket …) fills solid red while its panel is open
-        readonly property bool lamp: accent && hot && !filled
-        readonly property color edge: lamp ? Theme.red : lit ? Theme.cyan : accent ? Theme.red : Theme.line
-        // text on a pill: dark on the solid red ones, red on the open ones
-        readonly property color onPill: accent && (filled || lamp) ? Theme.onAccent : accent ? Theme.red : Theme.ink
+        readonly property bool hover: area.containsMouse
+        readonly property bool lit: hot || hover
+        readonly property bool solid: accent && !icon
+        readonly property color edge: lit ? Theme.focus : solid ? Theme.accent : Theme.line
+        // text on a pill: dark on the solid red one, red on the icon one
+        readonly property color onPill: solid ? Theme.onAccent : icon ? Theme.accent : Theme.ink
         signal clicked(var mouse)
         signal scrolled(var wheel)
         // tab: a little taller and sitting on the screen's edge
         Layout.alignment: look === "tab" ? Qt.AlignBottom : Qt.AlignVCenter
         implicitHeight: look === "tab" ? Theme.pill + 3 : Theme.pill
-        implicitWidth: row.implicitWidth + (look === "round" || look === "neon" ? 26 : look === "chip" ? 24 : look === "text" ? 8 : 20)
-        radius: look === "round" || look === "neon" ? height / 2 : look === "glass" ? 7 : look === "chip" ? 5
-              : look === "box" ? Theme.radius : 0
+        implicitWidth: icon ? Theme.pill
+                     : row.implicitWidth + (look === "round" || look === "neon" ? 26 : look === "chip" ? 24 : look === "text" ? 8 : 2 * Theme.gap)
+        radius: look === "round" || look === "neon" ? height / 2 : look === "glass" ? 7 : look === "chip" ? 5 : look === "tab" ? 0 : Theme.radius
         topLeftRadius: look === "tab" ? 8 : radius
         topRightRadius: look === "tab" ? 8 : radius
-        color: lamp ? Theme.red
-             : !filled ? Theme.alpha(Theme.red, 0)
-             : accent ? (look === "glass" ? Theme.alpha(Theme.red, 0.85) : Theme.red)
+        color: solid ? (look === "glass" ? Theme.alpha(Theme.accent, 0.85) : Theme.accent)
+             : icon ? (hover ? Theme.soft(Theme.danger) : Theme.alpha(Theme.danger, 0))
+             : look === "sign" ? (lit ? Theme.bg200 : Theme.alpha(Theme.bg200, 0))
+             : !filled ? Theme.alpha(Theme.bg100, 0)
              : look === "glass" ? Theme.alpha(Theme.bg300, 0.55)
              : look === "chip" ? Theme.bg000
-             : Theme.alpha(Theme.bg100, 0.88)
-        border.width: look === "box" || look === "round" ? (hot ? 2 : 1)
+             : Theme.alpha(Theme.bg100, Theme.glass)
+        border.width: icon || solid ? 0
+                    : look === "box" || look === "round" ? (hot ? Theme.focusRing : 1)
                     : (look === "glass" || look === "chip" || look === "tab") && hot ? 1 : 0
         border.color: edge
-        Behavior on border.color { ColorAnimation { duration: 120 } }
-        Behavior on color { ColorAnimation { duration: 150 } }
+        Behavior on border.color { ColorAnimation { duration: Theme.fast } }
+        Behavior on color { ColorAnimation { duration: Theme.fast } }
+        // the red neon of the accent item
+        layer.enabled: solid
+        layer.effect: Glow { shadowColor: Theme.accent; shadowBlur: 0.8; shadowOpacity: 0.55 }
+        // sign: open = a 2px cyan line on the top edge with a soft glow
+        Rectangle {
+            visible: pill.look === "sign" && pill.hot && !pill.accent
+            anchors { left: parent.left; right: parent.right; top: parent.top }
+            height: Theme.focusRing
+            color: Theme.focus
+            layer.enabled: visible
+            layer.effect: Glow { shadowColor: Theme.focus; shadowBlur: 0.7; shadowOpacity: 0.8 }
+        }
         // glass: a faint highlight along the top
         Rectangle {
-            visible: pill.look === "glass"
+            visible: pill.look === "glass" && !pill.icon
             anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 5; rightMargin: 5; topMargin: 1 }
             height: 1
             color: Qt.rgba(1, 1, 1, pill.accent ? 0.25 : 0.10)
@@ -122,26 +138,26 @@ Scope {
             visible: pill.look === "chip" && !pill.accent
             anchors { left: parent.left; top: parent.top; bottom: parent.bottom; topMargin: 5; bottomMargin: 5; leftMargin: 4 }
             width: 2; radius: 1
-            color: pill.lit ? Theme.cyan : Theme.muted
-            Behavior on color { ColorAnimation { duration: 120 } }
+            color: pill.lit ? Theme.focus : Theme.muted
+            Behavior on color { ColorAnimation { duration: Theme.fast } }
         }
         // tab: a lit line along the top
         Rectangle {
             visible: pill.look === "tab" && !pill.accent
             anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 6; rightMargin: 6 }
             height: 1
-            color: pill.lit ? Theme.cyan : Theme.line
+            color: pill.lit ? Theme.focus : Theme.line
         }
         // neon: a glowing outline tube
         Rectangle {
-            visible: pill.look === "neon"
+            visible: pill.look === "neon" && !pill.accent
             anchors.fill: parent
             radius: height / 2
             color: "transparent"
             border.width: pill.hot ? 2 : 1
-            border.color: pill.lit ? Theme.cyan : pill.accent ? Theme.red : Theme.alpha(Theme.cyan, 0.55)
-            layer.enabled: pill.look === "neon"
-            layer.effect: Glow { shadowColor: pill.lit ? Theme.cyan : pill.accent ? Theme.red : Theme.cyan; shadowBlur: 0.6; shadowOpacity: pill.lit || pill.accent ? 0.8 : 0.4 }
+            border.color: pill.lit ? Theme.focus : Theme.alpha(Theme.focus, 0.55)
+            layer.enabled: visible
+            layer.effect: Glow { shadowColor: Theme.focus; shadowBlur: 0.6; shadowOpacity: pill.lit ? 0.8 : 0.4 }
         }
         // declared before the row so mouse areas inside the module (workspace marks, tray icons) sit on top
         MouseArea {
@@ -152,33 +168,21 @@ Scope {
             onClicked: m => pill.clicked(m)
             onWheel: w => pill.scrolled(w)
         }
-        // bracket: an L in each corner
-        Repeater {
-            model: pill.look === "bracket" ? 4 : 0
-            Item {
-                required property int index
-                readonly property bool atRight: index % 2 === 1
-                readonly property bool atBottom: index >= 2
-                width: 6; height: 6
-                x: atRight ? pill.width - width : 0
-                y: atBottom ? pill.height - height : 0
-                Rectangle { width: parent.width; height: pill.hot ? 2 : 1; y: parent.atBottom ? parent.height - height : 0; color: pill.edge }
-                Rectangle { width: pill.hot ? 2 : 1; height: parent.height; x: parent.atRight ? parent.width - width : 0; color: pill.edge }
-            }
-        }
         // under: a glowing line under the module
         Rectangle {
-            visible: pill.look === "under"
+            visible: pill.look === "under" && !pill.accent
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 4; rightMargin: 4 }
-            height: pill.hot || pill.accent ? 2 : 1
+            height: pill.hot ? 2 : 1
             radius: 1
-            color: pill.lit || pill.accent ? pill.edge : Theme.muted
-            Behavior on color { ColorAnimation { duration: 120 } }
-            layer.enabled: pill.lit || pill.accent
-            layer.effect: Glow { shadowColor: pill.edge }
+            color: pill.lit ? Theme.focus : Theme.muted
+            Behavior on color { ColorAnimation { duration: Theme.fast } }
+            layer.enabled: pill.lit
+            layer.effect: Glow { shadowColor: Theme.focus }
         }
-        RowLayout { id: row; anchors.centerIn: parent; spacing: 10 }
+        RowLayout { id: row; anchors.centerIn: parent; spacing: Theme.gap }
     }
+    // a 1 × 12px hairline between groups inside a bar item
+    component Sep: Rectangle { implicitWidth: 1; implicitHeight: 12; color: Theme.line }
     component Label: Text {
         color: Theme.muted
         font.family: Theme.font
@@ -251,17 +255,17 @@ Scope {
             Rectangle {
                 anchors.fill: stripArea
                 visible: bar.strip === "strip" || bar.strip === "glow"
-                color: Theme.alpha(Theme.bg100, 0.88)
+                color: Theme.alpha(Theme.bg000, Theme.solid)
             }
             Rectangle {
                 visible: bar.strip !== "float"
                 anchors { left: parent.left; right: parent.right }
                 y: bar.strip === "baseline" ? parent.height - height : stripArea.y
                 height: bar.strip === "strip" ? 1 : 2
-                color: bar.strip === "strip" ? Theme.line : Theme.cyan
+                color: bar.strip === "strip" ? Theme.line : Theme.focus
                 opacity: bar.strip === "baseline" ? 0.8 : 1
                 layer.enabled: bar.strip !== "strip"
-                layer.effect: Glow { shadowColor: Theme.cyan; shadowBlur: 1.0; shadowOpacity: 0.9 }
+                layer.effect: Glow { shadowColor: Theme.focus; shadowBlur: 1.0; shadowOpacity: 0.9 }
             }
 
             // ── where the modules sit (Settings.barLayout): three rows, left / centre / right, and
@@ -296,7 +300,7 @@ Scope {
             readonly property real side: hasCenter ? (width - centerRow.implicitWidth) / 2 - 2 * Theme.gap : width / 2 - Theme.gap
             readonly property real tagRoom: (hasCenter ? side : width - roomIn(rightRow) - 2 * Theme.edge - Theme.gap)
                                             - roomIn(leftRow, titlePill)
-            readonly property real tagFixed: 20 + 4 * 10 + lb.implicitWidth + appLbl.implicitWidth + dash.implicitWidth + rb.implicitWidth
+            readonly property real tagFixed: 2 * Theme.gap + Theme.gap + appLbl.implicitWidth
             readonly property real titleRoom: Math.min(320, tagRoom - tagFixed)
             readonly property bool showCpu: roomIn(rightRow, cpuPill) + cpuPill.implicitWidth <= side
 
@@ -316,7 +320,7 @@ Scope {
                 visible: false
                 height: Theme.bar
 
-                // ── λ nook: solid red neon, opens the hack menu (right-click: the nook tab) ──
+                // ── λ nook: the solid red accent item, opens the menu (right-click: the nook tab) ──
                 Pill {
                     id: startPill
                     visible: Settings.shown("bar.start")
@@ -324,18 +328,21 @@ Scope {
                     hot: Ui.launcherOpen || (Ui.controlOpen && Ui.controlTab === "nook")
                     // right-click: the nook tab, to pick what the bar and the desktop show
                     onClicked: m => m.button === Qt.RightButton ? Ui.openControl("nook") : root.openMenu()
-                    layer.enabled: filled || lamp
-                    layer.effect: Glow { shadowColor: Theme.red; shadowBlur: 0.8; shadowOpacity: 0.7 }
-                    Text { text: "λ"; color: startPill.onPill; font.family: Theme.pixel; font.pixelSize: 20 }
-                    Text { text: "nook"; color: startPill.onPill; font.family: Theme.font; font.pixelSize: Theme.body; font.bold: true }
+                    RowLayout {
+                        spacing: 4
+                        Text { text: "λ"; color: startPill.onPill; font.family: Theme.font; font.pixelSize: Theme.title; font.weight: Font.DemiBold }
+                        Text { text: "nook"; color: startPill.onPill; font.family: Theme.font; font.pixelSize: Theme.small; font.weight: Font.DemiBold }
+                    }
                 }
 
-                // ── workspaces 1–9: on this screen = cyan bar, occupied = muted, empty = faint,
-                //    urgent = orange. Click brings it to this screen (trades if the other one shows it) ──
+                // ── workspaces 1–9 as squares: on this screen = a 14px cyan bar, occupied = muted,
+                //    empty = dim, urgent = red. Click brings it to this screen (trades if the other one shows it) ──
                 Pill {
                     id: wsPill
                     visible: Settings.shown("bar.workspaces")
-                    Repeater {
+                    RowLayout {
+                      spacing: 4
+                      Repeater {
                         model: 9
                         Item {
                             id: mark
@@ -349,13 +356,13 @@ Scope {
                             Rectangle {
                                 id: dot
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: mark.active ? 30 : 10
-                                height: 10
-                                radius: Theme.radiusSm
-                                color: mark.urgent ? Theme.orange : mark.active ? Theme.cyan
-                                     : mark.wsObj ? Theme.muted : Theme.faint
-                                Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                                Behavior on color { ColorAnimation { duration: 180 } }
+                                width: mark.active ? 14 : Theme.status
+                                height: Theme.status
+                                radius: 1
+                                color: mark.urgent ? Theme.danger : mark.active ? Theme.focus
+                                     : mark.wsObj ? Theme.muted : Theme.dim
+                                Behavior on width { NumberAnimation { duration: Theme.move; easing.type: Easing.OutCubic } }
+                                Behavior on color { ColorAnimation { duration: Theme.fast } }
                                 layer.enabled: mark.active || mark.urgent
                                 layer.effect: Glow { shadowColor: dot.color }
                             }
@@ -365,30 +372,29 @@ Scope {
                                 onClicked: root.dispatch(`function() nook_show_workspace(${mark.ws}, "${bar.hmon?.name ?? ""}") end`)
                             }
                         }
+                      }
                     }
                 }
 
-                // ── focused window as a tag ──
+                // ── focused window: the app in semibold ink, its title in muted ──
                 Pill {
                     id: titlePill
                     visible: Settings.shown("bar.title") && (ToplevelManager.activeToplevel?.title ?? "") !== ""
-                             && bar.tagRoom >= bar.tagFixed - dash.implicitWidth - 10
-                    Label { id: lb; text: "["; color: Theme.faint }
-                    Neon {
+                             && bar.tagRoom >= bar.tagFixed
+                    Label {
                         id: appLbl
                         // "org.kde.dolphin" → dolphin, Chromium web apps "brave-<32 letters>-default" → brave app
                         text: (ToplevelManager.activeToplevel?.appId ?? "").replace(/^(\w+)-[a-p]{32}-\w+$/, "$1 app").split(".").pop().toLowerCase()
-                        color: Theme.cyan
+                        color: Theme.ink
+                        font.weight: Font.DemiBold
                     }
-                    Label { id: dash; text: "—"; color: Theme.faint; visible: bar.titleRoom >= 40 }
                     Label {
                         text: ToplevelManager.activeToplevel?.title ?? ""
-                        color: Theme.ink
+                        color: Theme.muted
                         elide: Text.ElideRight
                         visible: bar.titleRoom >= 40
                         Layout.maximumWidth: Math.max(40, bar.titleRoom)
                     }
-                    Label { id: rb; text: "]"; color: Theme.faint }
                 }
 
                 // ── cpu sparkline + ram (first to go when the right side is full) ──
@@ -396,15 +402,30 @@ Scope {
                     id: cpuPill
                     visible: Settings.shown("bar.cpu") && bar.showCpu
                     Label { text: "cpu" }
-                    Neon { text: Stats.spark(Stats.cpuHist, 100); color: Theme.amber; font.pixelSize: 13 }
-                    Neon { text: Stats.cpu + "%"; color: Theme.amber }
-                    Label { text: "ram"; Layout.leftMargin: 4 }
-                    Neon { text: Stats.ram + "%"; color: Theme.aqua }
+                    // a bar sparkline: one 2px bar per sample, up to 10px high
+                    Row {
+                        spacing: 1
+                        Layout.alignment: Qt.AlignVCenter
+                        height: 10
+                        Repeater {
+                            model: Stats.cpuHist
+                            Rectangle {
+                                required property var modelData
+                                anchors.bottom: parent.bottom
+                                width: 2; radius: 1
+                                height: Math.max(1, Math.round(modelData / 100 * 10))
+                                color: Theme.aqua
+                            }
+                        }
+                    }
+                    Label { text: Stats.cpu + "%"; color: Theme.ink; font.weight: Font.DemiBold; font.features: { "tnum": 1 } }
+                    Label { text: "mem"; Layout.leftMargin: 4 }
+                    Label { text: Stats.ram + "%"; color: Theme.ink; font.weight: Font.DemiBold; font.features: { "tnum": 1 } }
                 }
 
-                // ── clock: the overview and the control center's button. kb dot · VT323 time · date ·
+                // ── clock: the overview and the control center's button. kb square · red time · date ·
                 //    battery bar. Click = control center (SUPER A), on the date = calendar (SUPER C), right-click = next layout (SUPER K),
-                //    middle-click = mute, scroll = volume ±5%. Cyan ring + glow while the panel is open. ──
+                //    middle-click = mute, scroll = volume ±5%. A glowing cyan top line while the panel is open. ──
                 Pill {
                     id: clockPill
                     visible: Settings.shown("bar.clock")
@@ -417,16 +438,14 @@ Scope {
                         else Ui.toggleControl();
                     }
                     onScrolled: w => { if (sink?.audio) sink.audio.volume = Math.max(0, Math.min(1, sink.audio.volume + (w.angleDelta.y > 0 ? 0.05 : -0.05))) }
-                    layer.enabled: hot && filled
-                    layer.effect: Glow { shadowColor: Theme.cyan; shadowBlur: 0.9; shadowOpacity: 0.6 }
-                    // keyboard layout: a glowing dot, aqua = eu, gold = de; click switches (like SUPER K)
+                    // keyboard layout: a glowing square, aqua = eu, gold = de; click switches (like SUPER K)
                     Item {
                         visible: root.kb !== ""
                         implicitWidth: 10; implicitHeight: 10
                         Rectangle {
                             id: kbDot
                             anchors.centerIn: parent
-                            width: 8; height: 8; radius: 4
+                            width: Theme.status; height: Theme.status; radius: 1
                             color: root.kbHue
                             Behavior on color { ColorAnimation { duration: 200 } }
                             layer.enabled: true
@@ -437,17 +456,17 @@ Scope {
                     Neon {
                         id: hhmm
                         text: Qt.formatDateTime(clock.date, "HH:mm")
-                        color: Theme.red
-                        font.family: Theme.pixel
-                        font.pixelSize: 22
-                        glow: 1.0
+                        color: Theme.accent
+                        font.family: Theme.font
+                        font.pixelSize: Theme.body
+                        font.weight: Font.DemiBold
+                        font.features: { "tnum": 1 }
+                        glow: 0.8
                     }
-                    Rectangle { implicitWidth: 1; implicitHeight: 14; color: Theme.line }
                     Label {
                         // a plain date: "sa 07.11.2026" (weekday in the system language)
                         text: Qt.locale().toString(clock.date, "ddd dd.MM.yyyy").replace(/^(\S+?)\.? /, "$1 ").toLowerCase()
-                        color: dateArea.containsMouse ? Theme.gold : Theme.ink
-                        font.pixelSize: Theme.body
+                        color: dateArea.containsMouse ? Theme.ink : Theme.muted
                         // a click on the date: the calendar (SUPER C)
                         MouseArea {
                             id: dateArea
@@ -458,22 +477,19 @@ Scope {
                             onClicked: Ui.openControl("cal")
                         }
                     }
-                    // battery: a thin bar in its state's hue (aqua charging, gold ≤ 30 %, orange ≤ 15 %)
-                    Rectangle { visible: root.hasBatt; implicitWidth: 1; implicitHeight: 14; color: Theme.line }
+                    // battery: a 22 × 4px bar in its state's hue (green charging, orange ≤ 30 %, red ≤ 15 %)
+                    Sep { visible: root.hasBatt }
                     RowLayout {
                         visible: root.hasBatt
                         spacing: 6
                         Rectangle {
-                            implicitWidth: 46; implicitHeight: 8
-                            radius: Theme.radiusSm
+                            implicitWidth: 22; implicitHeight: 4
+                            radius: 1
                             color: Theme.bg300
-                            border.width: 1
-                            border.color: Theme.alpha(root.battHue, 0.45)
                             Rectangle {
                                 id: battFill
-                                x: 1; y: 1
-                                height: parent.height - 2
-                                width: Math.max(2, (parent.width - 2) * Math.max(0, Math.min(1, root.pct)))
+                                height: parent.height
+                                width: Math.max(2, parent.width * Math.max(0, Math.min(1, root.pct)))
                                 radius: 1
                                 color: root.battHue
                                 Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
@@ -489,25 +505,33 @@ Scope {
                                 }
                             }
                         }
-                        Neon { text: Math.round(root.pct * 100) + "%"; color: root.battHue }
+                        Label { text: Math.round(root.pct * 100) + "%"; color: root.battHue === Theme.ink ? Theme.muted : root.battHue; font.features: { "tnum": 1 } }
                     }
                     // muted, or a tray app asking for you: one small mark, details in the panel
                     Label { visible: clockPill.sink?.audio?.muted ?? false; text: "mute"; color: Theme.faint }
-                    Neon { visible: clockPill.attention; text: "●"; color: Theme.orange }
+                    Rectangle {
+                        visible: clockPill.attention
+                        implicitWidth: Theme.status; implicitHeight: Theme.status; radius: 1
+                        color: Theme.warning
+                        layer.enabled: visible
+                        layer.effect: Glow { shadowColor: Theme.warning }
+                    }
                 }
 
-                // ── power: solid red like λ nook; opens the menu (power buttons), right-click locks ──
+                // ── power: a red icon item at the end; opens the menu (power buttons), right-click locks ──
                 Pill {
                     id: powerPill
                     visible: Settings.shown("bar.power")
-                    accent: true
+                    icon: true
                     hot: Ui.launcherOpen
                     onClicked: m => m.button === Qt.RightButton
                         ? Quickshell.execDetached(["loginctl", "lock-session"])
                         : root.openMenu()
-                    layer.enabled: filled || lamp
-                    layer.effect: Glow { shadowColor: Theme.red; shadowBlur: 0.8; shadowOpacity: 0.7 }
-                    Text { text: "⏻"; color: powerPill.onPill; font.pixelSize: 14; font.bold: true }
+                    Image {
+                        source: Icons.url("power", Theme.accent)
+                        sourceSize: Qt.size(14, 14)
+                        Layout.preferredWidth: 14; Layout.preferredHeight: 14
+                    }
                 }
             }
 

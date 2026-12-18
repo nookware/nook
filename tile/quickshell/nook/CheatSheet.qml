@@ -20,7 +20,7 @@ Scope {
 
     // two columns, filled row by row: apps | settings, windows | workspaces, system
     readonly property var order: ["apps", "settings", "windows", "workspaces", "system"]
-    readonly property var hues: ({ apps: Theme.amber, settings: Theme.aqua, windows: Theme.cyan, workspaces: Theme.blue, system: Theme.red })
+    readonly property var hues: ({ apps: Theme.cream, settings: Theme.aqua, windows: Theme.cyan, workspaces: Theme.blue, system: Theme.amber })
 
     IpcHandler {
         target: "cheatsheet"
@@ -75,25 +75,25 @@ Scope {
     // pick up edits to nook.lua (Hyprland reloads it on save)
     Timer { interval: 15000; running: root.shown; repeat: true; onTriggered: binds.running = true }
 
-    // a key cap: radius-sm, 1px border and 10% tint in the group hue
+    // a key (Kbd): 20px, radius-sm, 1px border and a 10% tint in the group hue, uppercase label
     component Cap: Rectangle {
         property alias text: t.text
-        property color hue: Theme.cyan
-        implicitWidth: t.implicitWidth + 10
-        implicitHeight: 18
+        property color hue: Theme.focus
+        implicitWidth: Math.max(implicitHeight, t.implicitWidth + 12)
+        implicitHeight: Theme.controlSm
         radius: Theme.radiusSm
         color: Theme.alpha(hue, 0.10)
         border.width: 1
         border.color: Theme.alpha(hue, 0.55)
-        Text { id: t; anchors.centerIn: parent; color: parent.hue; font.family: Theme.font; font.pixelSize: Theme.label; font.bold: true }
+        Text { id: t; anchors.centerIn: parent; color: parent.hue; font.family: Theme.font; font.pixelSize: Theme.label; font.weight: Font.DemiBold; font.letterSpacing: 0.4 }
     }
 
     component Sheet: Rectangle {
         id: sheet
         property bool solid: false
         implicitHeight: body.implicitHeight + 36
-        radius: Theme.radius
-        color: Theme.alpha(Theme.bg000, solid ? 0.94 : 0.55)
+        radius: Theme.radiusLg
+        color: Theme.alpha(Theme.bg000, solid ? Theme.solid : 0.55)
         border.color: Theme.line
         border.width: 1
 
@@ -104,9 +104,10 @@ Scope {
 
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: "λ keybinds"; color: Theme.ink; font.family: Theme.pixel; font.pixelSize: 32 }
+                Text { text: "λ"; color: Theme.accent; font.family: Theme.font; font.pixelSize: Theme.display; font.weight: Font.DemiBold }
+                Text { text: "Keybinds"; color: Theme.ink; font.family: Theme.font; font.pixelSize: Theme.display; font.weight: Font.DemiBold }
                 Item { Layout.fillWidth: true }
-                Text { text: "╭─[ hyprland // cheatsheet ]─╮"; color: Theme.faint; font.family: Theme.font; font.pixelSize: Theme.small }
+                Text { text: "HYPRLAND // CHEATSHEET"; color: Theme.faint; font.family: Theme.font; font.pixelSize: Theme.label; font.weight: Font.DemiBold; font.letterSpacing: Theme.tracking }
             }
 
             GridLayout {
@@ -126,8 +127,8 @@ Scope {
                         Text {
                             text: grp.modelData.name
                             color: grp.modelData.hue
-                            font.family: Theme.font; font.pixelSize: Theme.label; font.bold: true
-                            font.letterSpacing: 1.2
+                            font.family: Theme.font; font.pixelSize: Theme.label; font.weight: Font.DemiBold
+                            font.letterSpacing: Theme.tracking
                         }
                         Repeater {
                             model: grp.modelData.rows

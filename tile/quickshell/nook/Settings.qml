@@ -12,8 +12,8 @@ Singleton {
     // every part that can be switched off: id, name in the list, what it is
     readonly property var bar: [
         { id: "bar.start",      name: "λ nook",     note: "menu button" },
-        { id: "bar.workspaces", name: "workspaces", note: "1–9 dots" },
-        { id: "bar.title",      name: "window",     note: "[ app — title ]" },
+        { id: "bar.workspaces", name: "workspaces", note: "1–9 squares" },
+        { id: "bar.title",      name: "window",     note: "app and title" },
         { id: "bar.clock",      name: "clock",      note: "kb, battery; opens control" },
         { id: "bar.cpu",        name: "cpu · ram",  note: "sparkline" },
         { id: "bar.power",      name: "power",      note: "⏻" }
@@ -40,13 +40,13 @@ Singleton {
 
     // how the bar looks: the modules (pills) and the strip that joins them
     readonly property var pillStyles: [
+        { id: "sign",    note: "plain items, hover fill, cyan line when open" },
         { id: "box",     note: "filled, square corners, hairline" },
         { id: "round",   note: "filled capsules" },
         { id: "glass",   note: "see-through, highlight on top" },
         { id: "chip",    note: "solid dark, coloured side bar" },
         { id: "tab",     note: "rises from the screen edge" },
         { id: "neon",    note: "glowing outline tube" },
-        { id: "bracket", note: "no fill, [ corner marks ]" },
         { id: "under",   note: "no fill, a neon underline" },
         { id: "text",    note: "nothing, just the glowing text" }
     ]
@@ -64,8 +64,9 @@ Singleton {
         { id: "corner", note: "everything on the left" }
     ]
     readonly property string barLayout: adapter.barLayout
-    readonly property string pillStyle: adapter.pillStyle
-    readonly property string stripStyle: adapter.stripStyle
+    // a style saved by an older nook that no longer exists (bracket) falls back to the default
+    readonly property string pillStyle: pillStyles.some(x => x.id === adapter.pillStyle) ? adapter.pillStyle : "sign"
+    readonly property string stripStyle: stripStyles.some(x => x.id === adapter.stripStyle) ? adapter.stripStyle : "strip"
     function setStyle(kind, id) {
         const list = kind === "pill" ? pillStyles : kind === "strip" ? stripStyles : kind === "layout" ? barLayouts : [];
         if (!list.some(x => x.id === id)) return false;
@@ -112,8 +113,8 @@ Singleton {
         JsonAdapter {
             id: adapter
             property list<string> hidden: []
-            property string pillStyle: "bracket"
-            property string stripStyle: "float"
+            property string pillStyle: "sign"
+            property string stripStyle: "strip"
             property string barLayout: "split"
         }
     }

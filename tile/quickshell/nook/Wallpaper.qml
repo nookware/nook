@@ -40,7 +40,7 @@ Scope {
                     ctx.fillStyle = Theme.bg000;
                     ctx.fillRect(0, 0, width, height);
                     // dot grid, 24px pitch
-                    ctx.fillStyle = "#1e1e1e";
+                    ctx.fillStyle = Theme.dots;
                     for (let y = 12; y < height; y += 24)
                         for (let x = 12; x < width; x += 24)
                             ctx.fillRect(x, y, 2, 2);
@@ -64,7 +64,7 @@ Scope {
                         required property int index
                         text: modelData
                         color: root.rowHues[index]
-                        font.family: Theme.font
+                        font.family: Theme.mono
                         font.pixelSize: win.width > 2000 ? 22 : 16
                         lineHeight: 1.0
                     }
@@ -73,7 +73,7 @@ Scope {
                     topPadding: 10
                     text: "λ ~/ > whoami · " + (Quickshell.env("USER") ?? "root") + "@nook — cozy, colourful, slightly dangerous-looking"
                     color: Theme.faint
-                    font.family: Theme.font
+                    font.family: Theme.mono
                     font.pixelSize: Theme.small
                 }
                 // big ASCII glows harder

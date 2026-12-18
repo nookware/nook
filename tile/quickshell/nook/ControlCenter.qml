@@ -42,10 +42,10 @@ Scope {
     readonly property var tabs: [
         { id: "cal",   hue: Theme.gold },
         { id: "audio", hue: Theme.rose },
-        { id: "net",   hue: Theme.blue },
+        { id: "net",   hue: Theme.aqua },
         { id: "bt",    hue: Theme.cyan },
         { id: "apps",  hue: Theme.amber },
-        { id: "nook",  hue: Theme.red }
+        { id: "nook",  hue: Theme.cream }
     ]
 
     IpcHandler {
@@ -256,29 +256,45 @@ Scope {
         function onControlTabChanged() { if (Ui.controlOpen) Qt.callLater(root.focusFirst) }
     }
 
-    // ── small parts in the design system's look ──
+    // ── small parts in the design system's look (Ramen Sign) ──
+    // text: Geist, scaled with the panel
     component Mono: Text {
         color: Theme.ink
         font.family: Theme.font
-        font.pixelSize: Math.round(12 * root.k)
+        font.pixelSize: Math.round(Theme.body * root.k)
+        font.features: { "tnum": 1 }
         elide: Text.ElideRight
     }
+    // AREA // WHAT section label: uppercase, tracked, faint
     component Label: Mono {
         color: Theme.faint
         font.pixelSize: Math.round(Theme.label * root.k)
-        font.bold: true
-        font.letterSpacing: 1.2
-        Layout.topMargin: 6
+        font.weight: Font.DemiBold
+        font.letterSpacing: Theme.tracking * root.k
+        font.capitalization: Font.AllUppercase
+        Layout.topMargin: 8
         Layout.bottomMargin: 2
     }
-    // [ text ] button: outlined in its hue, filled when on; ⏎ / space press it
+    // a neon halo in a part's own colour
+    component Glow: MultiEffect {
+        shadowEnabled: true
+        shadowBlur: 0.7
+        shadowOpacity: 0.7
+        shadowHorizontalOffset: 0
+        shadowVerticalOffset: 0
+    }
+    // a text button. hue = Theme.ink: the default button (bg-200, hairline, ink text). Any other hue:
+    // outlined in that hue (orange = caution, red = destructive, green = go). on: filled solid in its
+    // hue with a glow (an armed "sure?", a running scan, a playing track). ⏎ / space press it.
     component Btn: Rectangle {
         id: btn
         property string text
-        property color hue: Theme.cyan
+        property color hue: Theme.ink
         property bool on: false
-        property bool nav: true               // false: reached another way (tabs, row actions)
+        property bool nav: true               // false: reached another way (row actions)
         property string navKey: nav ? "btn:" + text : ""
+        readonly property bool plain: Qt.colorEqual(hue, Theme.ink)
+        readonly property color fillHue: plain ? Theme.success : hue
         signal clicked()
         activeFocusOnTab: nav
         onActiveFocusChanged: if (activeFocus) root.focused(btn)
@@ -286,17 +302,78 @@ Scope {
         Keys.onPressed: e => {
             if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space) { btn.clicked(); e.accepted = true; }
         }
-        implicitWidth: bt_.implicitWidth + 16
-        implicitHeight: Math.round(22 * root.k)
-        radius: Theme.radiusSm
-        color: on ? hue : btnArea.containsMouse || activeFocus ? Theme.soft(hue) : "transparent"
-        border.width: activeFocus ? 2 : 1
-        border.color: activeFocus ? Theme.cyan : hue
-        Mono { id: bt_; anchors.centerIn: parent; text: btn.text; color: btn.on ? Theme.onAccent : btn.hue; font.pixelSize: Math.round(Theme.small * root.k); font.bold: btn.on }
-        MouseArea { id: btnArea; anchors.fill: parent; hoverEnabled: true; onClicked: btn.clicked() }
+        implicitWidth: bt_.implicitWidth + Math.round(2 * Theme.pad * root.k * 0.75)
+        implicitHeight: Math.round(Theme.controlSm * root.k)
+        radius: Theme.radius
+        color: on ? fillHue
+             : plain ? (btnArea.containsMouse ? Theme.bg300 : Theme.bg200)
+             : btnArea.containsMouse ? Theme.soft(hue) : Theme.alpha(hue, 0)
+        border.width: activeFocus ? Theme.focusRing : 1
+        border.color: activeFocus ? Theme.focus : on ? fillHue : plain ? Theme.line : hue
+        Behavior on color { ColorAnimation { duration: Theme.fast } }
+        layer.enabled: on
+        layer.effect: Glow { shadowColor: btn.fillHue; shadowOpacity: 0.55 }
+        Mono {
+            id: bt_
+            anchors.centerIn: parent
+            text: btn.text
+            color: btn.on ? Theme.onAccent : btn.plain ? Theme.ink : btn.hue
+            font.pixelSize: Math.round(Theme.small * root.k)
+            font.weight: Font.DemiBold
+        }
+        MouseArea { id: btnArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: btn.clicked() }
     }
-    // a selectable row: [•] name ........ note, cyan ring when it's the current one
-    // An optional [action] button at the end (forget, remove …) sits on top of the row's click.
+    // an on/off switch with its name: a 34 × 18 track, a square knob; green and glowing when on
+    component Toggle: Rectangle {
+        id: tg
+        property string text
+        property bool on: false
+        property string navKey: "tg:" + text
+        signal clicked()
+        activeFocusOnTab: true
+        onActiveFocusChanged: if (activeFocus) root.focused(tg)
+        Component.onCompleted: root.restore(tg)
+        Keys.onPressed: e => {
+            if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space) { tg.clicked(); e.accepted = true; }
+        }
+        implicitWidth: tgRow.implicitWidth + 12
+        implicitHeight: Math.round(Theme.controlSm * root.k)
+        radius: Theme.radius
+        color: tgArea.containsMouse ? Theme.bg200 : Theme.alpha(Theme.bg200, 0)
+        border.width: activeFocus ? Theme.focusRing : 0
+        border.color: Theme.focus
+        RowLayout {
+            id: tgRow
+            anchors.centerIn: parent
+            spacing: Theme.gap
+            Mono { text: tg.text; color: tg.on ? Theme.ink : Theme.muted; font.pixelSize: Math.round(Theme.small * root.k) }
+            Rectangle {
+                id: track
+                implicitWidth: Math.round(Theme.switchW * root.k * 0.85)
+                implicitHeight: Math.round(18 * root.k * 0.85)
+                radius: Theme.radius
+                color: tg.on ? Theme.soft(Theme.success) : Theme.bg300
+                border.width: 1
+                border.color: tg.on ? Theme.success : Theme.line
+                Behavior on color { ColorAnimation { duration: Theme.fast } }
+                Rectangle {
+                    id: knob
+                    width: track.height - 6; height: width
+                    y: 3
+                    x: tg.on ? track.width - width - 3 : 3
+                    radius: Theme.radiusSm
+                    color: tg.on ? Theme.success : Theme.dim
+                    Behavior on x { NumberAnimation { duration: Theme.move; easing.type: Easing.OutCubic } }
+                    layer.enabled: tg.on
+                    layer.effect: Glow { shadowColor: Theme.success }
+                }
+            }
+        }
+        MouseArea { id: tgArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tg.clicked() }
+    }
+    // a list item: status square · name ······ note · optional action. The current one sits on
+    // focus-soft with a cyan square, hover is bg-200, keyboard focus a 2px cyan ring.
+    // The action (forget, remove …) is a small outlined button that fills red once armed ("sure?").
     // Keys: ⏎ / space = click, del = the action.
     component Row: Rectangle {
         id: row
@@ -305,7 +382,7 @@ Scope {
         property color hue: Theme.ink
         property bool current: false
         property string action: ""
-        property color actionHue: Theme.orange
+        property color actionHue: Theme.danger
         property string navKey: "row:" + name
         signal clicked()
         signal actionClicked()
@@ -317,36 +394,43 @@ Scope {
             else if ((e.key === Qt.Key_Delete || e.key === Qt.Key_Backspace) && row.action !== "") { row.actionClicked(); e.accepted = true; }
         }
         Layout.fillWidth: true
-        implicitHeight: Math.round(24 * root.k)
-        radius: Theme.radiusSm
-        color: current ? Theme.soft(Theme.cyan) : rowArea.containsMouse || activeFocus ? Theme.bg300 : "transparent"
-        border.width: activeFocus ? 2 : current || rowArea.containsMouse ? 1 : 0
-        border.color: current || activeFocus ? Theme.cyan : Theme.line
+        implicitHeight: Math.round(Theme.control * root.k * 0.86)
+        radius: Theme.radius
+        color: current ? Theme.soft(Theme.focus) : rowArea.containsMouse ? Theme.bg200 : Theme.alpha(Theme.bg200, 0)
+        border.width: activeFocus ? Theme.focusRing : 0
+        border.color: Theme.focus
+        Behavior on color { ColorAnimation { duration: Theme.fast } }
         MouseArea { id: rowArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: row.clicked() }
         RowLayout {
-            anchors { fill: parent; leftMargin: 6; rightMargin: 4 }
-            spacing: 8
-            Mono { text: row.current ? "[•]" : row.activeFocus ? "[>]" : "[ ]"; color: row.current || row.activeFocus ? Theme.cyan : Theme.faint }
-            Mono { text: row.name; color: row.hue; Layout.maximumWidth: Math.round(230 * root.k) }
-            Mono { text: ".".repeat(80); color: Theme.faint; Layout.fillWidth: true; clip: true; elide: Text.ElideNone }
-            Mono { text: row.note; color: Theme.muted; font.pixelSize: Math.round(Theme.small * root.k) }
+            anchors { fill: parent; leftMargin: Theme.gap + 2; rightMargin: 4 }
+            spacing: Theme.gap
+            Rectangle {
+                id: mark
+                implicitWidth: Theme.status; implicitHeight: Theme.status; radius: 1
+                color: row.current ? Theme.focus : row.activeFocus || rowArea.containsMouse ? Theme.muted : Theme.dim
+                layer.enabled: row.current
+                layer.effect: Glow { shadowColor: Theme.focus }
+            }
+            Mono { text: row.name; color: row.hue; Layout.fillWidth: true }
+            Mono { text: row.note; color: Theme.faint; font.pixelSize: Math.round(Theme.small * root.k) }
             Btn {
                 visible: row.action !== ""
                 text: row.action
                 hue: row.actionHue
+                on: row.action === "sure?"
                 nav: false
-                implicitHeight: Math.round(18 * root.k)
+                implicitHeight: Math.round(16 * root.k)
                 onClicked: row.actionClicked()
             }
         }
     }
-    // [x] name  note: a compact on/off switch for the nook tab
+    // a checkbox row: an LED box (a 14px square; lit with a glowing inner square when on) · name · note
     component Check: Rectangle {
         id: chk
         property string name
         property string note
         property bool on: true
-        property color hue: Theme.red
+        property color hue: Theme.success
         property string navKey: "chk:" + name
         signal toggled()
         activeFocusOnTab: true
@@ -356,48 +440,77 @@ Scope {
             if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space) { chk.toggled(); e.accepted = true; }
         }
         Layout.fillWidth: true
-        implicitHeight: Math.round(22 * root.k)
-        radius: Theme.radiusSm
-        color: chkArea.containsMouse || activeFocus ? Theme.bg300 : "transparent"
-        border.width: activeFocus ? 1 : 0
-        border.color: Theme.cyan
+        implicitHeight: Math.round(Theme.control * root.k * 0.8)
+        radius: Theme.radius
+        color: chkArea.containsMouse ? Theme.bg200 : Theme.alpha(Theme.bg200, 0)
+        border.width: activeFocus ? Theme.focusRing : 0
+        border.color: Theme.focus
         RowLayout {
             anchors { fill: parent; leftMargin: 6; rightMargin: 6 }
-            spacing: 6
-            Mono { text: chk.on ? "[x]" : "[ ]"; color: chk.on ? chk.hue : Theme.faint; font.bold: chk.on }
+            spacing: Theme.gap
+            Rectangle {
+                implicitWidth: Math.round(14 * root.k * 0.9); implicitHeight: implicitWidth
+                radius: Theme.radiusSm
+                color: chk.on ? Theme.soft(chk.hue) : Theme.bg200
+                border.width: 1
+                border.color: chk.on ? chk.hue : Theme.dim
+                Rectangle {
+                    anchors.centerIn: parent
+                    visible: chk.on
+                    width: Math.round(parent.width * 0.5); height: width
+                    radius: 1
+                    color: chk.hue
+                    layer.enabled: chk.on
+                    layer.effect: Glow { shadowColor: chk.hue }
+                }
+            }
             Mono { text: chk.name; color: chk.on ? Theme.ink : Theme.muted }
-            Mono { text: chk.note; color: Theme.faint; font.pixelSize: Math.round(Theme.label * root.k); Layout.fillWidth: true }
+            Mono { text: chk.note; color: Theme.faint; font.pixelSize: Math.round(Theme.small * root.k); Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
         }
         MouseArea { id: chkArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: chk.toggled() }
     }
-    // a one-line text field; ⏎ accepts, esc cancels (closes when empty), ↑↓ leave it
+    // a one-line text field: bg-200, hairline, a 2px cyan border and halo while typing;
+    // ⏎ accepts, esc cancels (closes when empty), ↑↓ leave it
     component Field: Rectangle {
         id: field
         property alias text: input.text
         property string placeholder
         property bool secret: false
-        property color hue: Theme.cyan
+        property color hue: Theme.focus           // kept for callers; focus is always cyan
+        property bool error: false
         property string navKey: "field:" + placeholder
         signal accepted()
         signal cancelled()
         function focusIn() { input.forceActiveFocus() }
         Component.onCompleted: root.restore(field)
         Layout.fillWidth: true
-        implicitHeight: Math.round(24 * root.k)
-        radius: Theme.radiusSm
+        implicitHeight: Math.round(Theme.field * root.k * 0.8)
+        radius: Theme.radius
         color: Theme.bg200
-        border.width: 1
-        border.color: input.activeFocus ? field.hue : Theme.line
+        border.width: input.activeFocus || error ? Theme.focusRing : 1
+        border.color: error ? Theme.danger : input.activeFocus ? Theme.focus : Theme.line
+        Behavior on border.color { ColorAnimation { duration: Theme.fast } }
+        layer.enabled: input.activeFocus
+        layer.effect: Glow { shadowColor: Theme.focus; shadowOpacity: 0.45; shadowBlur: 0.5 }
         MouseArea { anchors.fill: parent; cursorShape: Qt.IBeamCursor; onClicked: input.forceActiveFocus() }
         TextInput {
             id: input
-            anchors { fill: parent; leftMargin: 7; rightMargin: 7 }
+            anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
             verticalAlignment: TextInput.AlignVCenter
             color: Theme.ink
-            selectionColor: field.hue
+            selectionColor: Theme.focus
             selectedTextColor: Theme.onAccent
+            cursorDelegate: Rectangle {
+                width: 2; color: Theme.focus
+                visible: input.activeFocus
+                SequentialAnimation on opacity {
+                    running: input.activeFocus; loops: Animation.Infinite
+                    NumberAnimation { to: 1; duration: 0 } PauseAnimation { duration: 525 }
+                    NumberAnimation { to: 0; duration: 0 } PauseAnimation { duration: 525 }
+                }
+            }
             font.family: Theme.font
-            font.pixelSize: Math.round(12 * root.k)
+            font.pixelSize: Math.round(Theme.body * root.k)
             echoMode: field.secret ? TextInput.Password : TextInput.Normal
             passwordCharacter: "•"
             clip: true
@@ -411,20 +524,25 @@ Scope {
             Keys.onDownPressed: root.nav(true)
         }
         Mono {
-            anchors { fill: parent; leftMargin: 7 }
+            anchors { fill: parent; leftMargin: 10 }
             verticalAlignment: Text.AlignVCenter
             visible: input.text === "" && !input.activeFocus
             text: field.placeholder
             color: Theme.faint
         }
     }
-    // [██████░░░░] 60%: click or drag to set, scroll for ±5%; keys ←→ ±5% (⇧ ±1%), ⏎ / m mute
+    // a level: name · a thick track (8px) with a two-hue gradient fill and a square thumb, both
+    // glowing · the value as a small tinted tag · mute. Click or drag to set, scroll ±5 %;
+    // keys ←→ ±5 % (⇧ ±1 %), ⏎ / m mute. Focus: a cyan ring around the whole row, never on the hue.
     component Level: Rectangle {
         id: lvl
         property real value: 0
-        readonly property real level: isNaN(value) ? 0 : value   // NaN until PipeWire has sent it
+        readonly property real level: isNaN(value) ? 0 : Math.max(0, Math.min(1, value))   // NaN until PipeWire has sent it
         property bool muted: false
-        property color hue: Theme.rose
+        property color hue: Theme.rose            // the first hue of the pair
+        property color hue2: Theme.red            // the second: neighbours, so the fill reads as one tube
+        readonly property color a: muted ? Theme.dim : hue
+        readonly property color b: muted ? Theme.dim : hue2
         property string name: "vol"
         property string navKey: "lvl:" + name
         signal picked(real v)
@@ -441,34 +559,123 @@ Scope {
             e.accepted = true;
         }
         Layout.fillWidth: true
-        implicitHeight: Math.round(26 * root.k)
-        implicitWidth: lvlRow.implicitWidth + 8
-        radius: Theme.radiusSm
-        color: activeFocus ? Theme.bg300 : "transparent"
-        border.width: activeFocus ? 1 : 0
-        border.color: Theme.cyan
+        implicitHeight: Math.round(32 * root.k * 0.9)
+        implicitWidth: lvlRow.implicitWidth + 12
+        radius: Theme.radius
+        color: "transparent"
+        border.width: activeFocus ? Theme.focusRing : 0
+        border.color: Theme.focus
       RowLayout {
         id: lvlRow
-        anchors { fill: parent; leftMargin: 4; rightMargin: 4 }
-        spacing: 8
-        Mono { text: lvl.name; color: Theme.muted; Layout.preferredWidth: Math.round(34 * root.k) }
-        Mono {
-            id: barText
+        anchors { fill: parent; leftMargin: 8; rightMargin: 6 }
+        spacing: Theme.pad
+        Mono { text: lvl.name; color: lvl.activeFocus ? Theme.ink : Theme.muted; Layout.preferredWidth: Math.round(40 * root.k) }
+        Item {
+            id: trackBox
             Layout.fillWidth: true
-            text: "[" + root.bars(lvl.level, 24) + "]"
-            color: lvl.muted ? Theme.faint : lvl.hue
-            elide: Text.ElideNone
+            implicitHeight: Math.round(Theme.thumb * root.k * 0.9)
+            Rectangle {
+                id: lvlTrack
+                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
+                height: Math.round(Theme.track * root.k * 0.9)
+                radius: Theme.radiusSm
+                color: Theme.bg300
+                Rectangle {
+                    id: lvlFill
+                    height: parent.height
+                    width: parent.width * lvl.level
+                    radius: Theme.radiusSm
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: lvl.a }
+                        GradientStop { position: 1; color: lvl.b }
+                    }
+                    layer.enabled: !lvl.muted && lvl.level > 0
+                    layer.effect: Glow { shadowColor: lvl.b; shadowOpacity: 0.55 }
+                }
+            }
+            Rectangle {
+                id: lvlThumb
+                width: trackBox.height; height: width
+                anchors.verticalCenter: parent.verticalCenter
+                x: Math.max(0, Math.min(trackBox.width - width, trackBox.width * lvl.level - width / 2))
+                radius: Theme.radius
+                color: Theme.ink
+                border.width: 3
+                border.color: lvl.b
+                layer.enabled: !lvl.muted
+                layer.effect: Glow { shadowColor: lvl.b; shadowOpacity: 0.7 }
+            }
             MouseArea {
                 anchors.fill: parent
-                function at(x) { lvl.picked(Math.max(0, Math.min(1, (x - 7) / (barText.contentWidth - 14)))) }
+                anchors.topMargin: -4; anchors.bottomMargin: -4
+                cursorShape: Qt.PointingHandCursor
+                function at(x) { lvl.picked(Math.max(0, Math.min(1, x / trackBox.width))) }
                 onPressed: m => at(m.x)
                 onPositionChanged: m => { if (pressed) at(m.x) }
                 onWheel: w => lvl.picked(Math.max(0, Math.min(1, lvl.level + (w.angleDelta.y > 0 ? 0.05 : -0.05))))
             }
         }
-        Mono { text: lvl.muted ? "mute" : Math.round(lvl.level * 100) + "%"; color: lvl.muted ? Theme.faint : Theme.ink; Layout.preferredWidth: Math.round(38 * root.k); horizontalAlignment: Text.AlignRight }
-        Btn { text: lvl.muted ? "unmute" : "mute"; hue: Theme.orange; on: lvl.muted; nav: false; onClicked: lvl.toggleMute() }
+        Rectangle {
+            Layout.preferredWidth: Math.round(46 * root.k)
+            implicitHeight: valTxt.implicitHeight + 2
+            radius: Theme.radiusSm
+            color: lvl.muted ? Theme.bg200 : Theme.alpha(lvl.b, 0.12)
+            Mono {
+                id: valTxt
+                anchors.centerIn: parent
+                text: lvl.muted ? "off" : Math.round(lvl.level * 100) + "%"
+                color: lvl.muted ? Theme.faint : lvl.b
+                font.pixelSize: Math.round(Theme.small * root.k)
+                font.weight: Font.DemiBold
+            }
+        }
+        Btn { text: lvl.muted ? "unmute" : "mute"; hue: Theme.warning; on: lvl.muted; nav: false; onClicked: lvl.toggleMute() }
       }
+    }
+    // a line tab: a square mark in the tab's hue · the name · its number key. Current: ink, the mark
+    // lit, a 2px underline in the hue with a neon glow and a soft wash of the hue rising from it.
+    component Tab: Rectangle {
+        id: tab
+        property string text
+        property string num
+        property color hue: Theme.focus
+        property bool current: false
+        signal clicked()
+        implicitWidth: tabRow.implicitWidth + 2 * Theme.pad
+        implicitHeight: Math.round(36 * root.k * 0.85)
+        topLeftRadius: Theme.radius; topRightRadius: Theme.radius
+        gradient: Gradient {
+            GradientStop { position: 0.15; color: tab.current ? Theme.alpha(tab.hue, 0) : tabArea.containsMouse ? Theme.bg200 : Theme.alpha(Theme.bg200, 0) }
+            GradientStop { position: 1; color: tab.current ? Theme.soft(tab.hue) : tabArea.containsMouse ? Theme.bg200 : Theme.alpha(Theme.bg200, 0) }
+        }
+        RowLayout {
+            id: tabRow
+            anchors.centerIn: parent
+            spacing: Theme.gap
+            Rectangle {
+                implicitWidth: Theme.status; implicitHeight: Theme.status; radius: 1
+                color: tab.current || tabArea.containsMouse ? tab.hue : Theme.dim
+                layer.enabled: tab.current
+                layer.effect: Glow { shadowColor: tab.hue }
+            }
+            Mono { text: tab.text; color: tab.current || tabArea.containsMouse ? Theme.ink : Theme.faint; font.weight: Font.DemiBold }
+            Rectangle {
+                implicitWidth: Math.max(implicitHeight, numTxt.implicitWidth + 8); implicitHeight: Math.round(16 * root.k * 0.85)
+                radius: Theme.radiusSm
+                color: tab.current ? tab.hue : Theme.bg300
+                Mono { id: numTxt; anchors.centerIn: parent; text: tab.num; color: tab.current ? Theme.onAccent : Theme.muted; font.pixelSize: Math.round(Theme.label * root.k); font.weight: Font.DemiBold }
+            }
+        }
+        Rectangle {
+            visible: tab.current
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            height: Theme.focusRing
+            color: tab.hue
+            layer.enabled: tab.current
+            layer.effect: Glow { shadowColor: tab.hue; shadowOpacity: 0.9 }
+        }
+        MouseArea { id: tabArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tab.clicked() }
     }
 
     HyprlandFocusGrab {
@@ -504,10 +711,10 @@ Scope {
             anchors.fill: card
             opacity: root.shown
             transform: Translate { y: (1 - root.shown) * 10 }
-            radius: Theme.radius
+            radius: Theme.radiusLg
             blur: 8
             spread: 0
-            color: Theme.alpha(Theme.cyan, 0.3)
+            color: Theme.alpha(Theme.focus, 0.3)
         }
 
         Rectangle {
@@ -518,10 +725,10 @@ Scope {
             width: Math.round(560 * root.k)
             height: parent.height - panel.halo - panel.below
             implicitHeight: body.implicitHeight + 2
-            radius: Theme.radius
+            radius: Theme.radiusLg
             color: Theme.bg100
             border.width: 1
-            border.color: Theme.cyan
+            border.color: Theme.focus
             clip: true
             focus: true
             // whatever the focused part didn't take ends up here
@@ -549,28 +756,38 @@ Scope {
                     width: card.width
                     spacing: 0
 
-                    // ── header: title + tabs ──
+                    // ── header: title, then the line tabs on a hairline ──
                     RowLayout {
                         Layout.fillWidth: true
                         Layout.margins: 14
-                        Layout.bottomMargin: 10
+                        Layout.bottomMargin: 6
                         spacing: 6
-                        Text { text: "λ control"; color: Theme.ink; font.family: Theme.pixel; font.pixelSize: Math.round(24 * root.k) }
+                        Text { text: "λ"; color: Theme.accent; font.family: Theme.font; font.pixelSize: Math.round(Theme.title * root.k); font.weight: Font.DemiBold }
+                        Text { text: "Control"; color: Theme.ink; font.family: Theme.font; font.pixelSize: Math.round(Theme.title * root.k); font.weight: Font.DemiBold }
                         Item { Layout.fillWidth: true }
-                        Repeater {
-                            model: root.tabs
-                            Btn {
-                                required property var modelData
-                                required property int index
-                                text: (index + 1) + " " + modelData.id
-                                hue: modelData.hue
-                                nav: false
-                                on: Ui.controlTab === modelData.id
-                                onClicked: Ui.controlTab = modelData.id
+                    }
+                    Item {
+                        Layout.fillWidth: true
+                        implicitHeight: tabStrip.implicitHeight
+                        Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.line }
+                        RowLayout {
+                            id: tabStrip
+                            anchors { left: parent.left; leftMargin: 10 }
+                            spacing: 2
+                            Repeater {
+                                model: root.tabs
+                                Tab {
+                                    required property var modelData
+                                    required property int index
+                                    text: modelData.id
+                                    num: index + 1
+                                    hue: modelData.hue
+                                    current: Ui.controlTab === modelData.id
+                                    onClicked: Ui.controlTab = modelData.id
+                                }
                             }
                         }
                     }
-                    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
 
                     // ── CAL: the month (today in gold, days with events marked), and below it the
                     //    events of the picked day, or the next ones (CalDAV, Feeds.cal: 7 days ahead) ──
@@ -635,7 +852,7 @@ Scope {
                                     Layout.fillWidth: true
                                     horizontalAlignment: Text.AlignHCenter
                                     text: Qt.locale().dayName((index + 1) % 7, Locale.ShortFormat).replace(".", "").toLowerCase()
-                                    color: index >= 5 ? Theme.red : Theme.faint
+                                    color: index >= 5 ? Theme.muted : Theme.faint
                                     font.pixelSize: Math.round(Theme.label * root.k)
                                     font.bold: true
                                 }
@@ -662,17 +879,17 @@ Scope {
                                         anchors.verticalCenterOffset: cell.count ? -3 : 0
                                         text: cell.modelData.getDate()
                                         color: cell.isToday ? Theme.onAccent : !cell.inMonth ? Theme.faint
-                                             : cell.index % 7 >= 5 ? Theme.red : Theme.ink
+                                             : cell.index % 7 >= 5 ? Theme.muted : Theme.ink
                                         font.bold: cell.isToday
                                     }
-                                    // one dot per event, at most three
+                                    // one square per event, at most three
                                     RowLayout {
                                         visible: cell.count > 0
                                         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 3 }
                                         spacing: 2
                                         Repeater {
                                             model: Math.min(3, cell.count)
-                                            Rectangle { width: 4; height: 4; radius: 2; color: cell.isToday ? Theme.onAccent : Theme.aqua }
+                                            Rectangle { width: 4; height: 4; radius: 1; color: cell.isToday ? Theme.onAccent : Theme.aqua }
                                         }
                                     }
                                     MouseArea {
@@ -747,6 +964,7 @@ Scope {
                         Level {
                             name: "mic"
                             hue: Theme.aqua
+                            hue2: Theme.cyan
                             value: Pipewire.defaultAudioSource?.audio?.volume ?? 0
                             muted: Pipewire.defaultAudioSource?.audio?.muted ?? false
                             onPicked: v => { if (Pipewire.defaultAudioSource?.audio) Pipewire.defaultAudioSource.audio.volume = v }
@@ -802,7 +1020,7 @@ Scope {
                                 current: up
                                 hue: up ? Theme.ink : Theme.muted
                                 action: !cable ? "" : up ? "disconnect" : "connect"
-                                actionHue: up ? Theme.orange : Theme.blue
+                                actionHue: up ? Theme.warning : Theme.ink
                                 onClicked: if (cable) actionClicked()
                                 onActionClicked: root.nmcli(["device", up ? "disconnect" : "connect", modelData.dev])
                             }
@@ -817,7 +1035,6 @@ Scope {
                                 visible: root.cabled.length > 0
                                 navKey: "btn:wired-target"
                                 text: "on " + root.target + (root.cabled.length > 1 ? "  ⇄" : "")
-                                hue: Theme.blue
                                 onClicked: root.cycleTarget()
                             }
                         }
@@ -830,7 +1047,7 @@ Scope {
                                 name: modelData.name
                                 note: root.profileNote(modelData)
                                 current: modelData.active !== ""
-                                hue: current ? Theme.ink : missing ? Theme.faint : Theme.blue
+                                hue: current || !missing ? Theme.ink : Theme.faint
                                 onClicked: {
                                     if (missing && !current) root.netError = modelData.name + ": its adapter isn't plugged in";
                                     else if (root.wiredBusy === "") root.wiredProfile(modelData);
@@ -847,13 +1064,12 @@ Scope {
                                 Layout.topMargin: 6; Layout.bottomMargin: 2
                             }
                             Item { Layout.fillWidth: true }
-                            Btn {
-                                text: Networking.wifiEnabled ? "wifi on" : "wifi off"
-                                hue: Theme.blue
+                            Toggle {
+                                text: "wifi"
                                 on: Networking.wifiEnabled
                                 onClicked: Networking.wifiEnabled = !Networking.wifiEnabled
                             }
-                            Btn { text: "settings"; hue: Theme.amber; onClicked: root.netSettings() }
+                            Btn { text: "Settings"; onClicked: root.netSettings() }
                         }
                         Mono { visible: !root.wifiDev; text: "  no wifi device"; color: Theme.faint; font.pixelSize: Math.round(Theme.small * root.k) }
                         Repeater {
@@ -885,7 +1101,7 @@ Scope {
                                     note: (wrow.busy ? "connecting…  " : wrow.modelData.connected ? "connected  " : wrow.modelData.known ? "known  " : "")
                                           + (wrow.open ? "open " : "") + root.signal(wrow.modelData.signalStrength)
                                     current: wrow.modelData.connected || wrow.asking
-                                    hue: wrow.modelData.connected ? Theme.ink : wrow.modelData.known ? Theme.blue : Theme.muted
+                                    hue: wrow.modelData.connected || wrow.modelData.known ? Theme.ink : Theme.muted
                                     action: wrow.modelData.known ? (root.armed === "wifi:" + wrow.ssid ? "sure?" : "forget") : ""
                                     // known and open networks connect right away; new secured ones ask below
                                     onClicked: {
@@ -904,7 +1120,7 @@ Scope {
                                     Layout.bottomMargin: 4
                                     spacing: 6
                                     onVisibleChanged: if (visible) psk.focusIn()
-                                    Mono { text: "λ psk >"; color: Theme.aqua }
+                                    Mono { text: "password"; color: Theme.faint; font.pixelSize: Math.round(Theme.small * root.k) }
                                     // the row is rebuilt as signals change; the typed text is kept in root
                                     Field {
                                         id: psk
@@ -912,25 +1128,24 @@ Scope {
                                         text: root.pskText
                                         onTextChanged: root.pskText = text
                                         secret: !showPsk.on
-                                        hue: Theme.blue
                                         placeholder: "password"
                                         onAccepted: if (text.length >= 8) { root.joinWithPsk(wrow.modelData, text); root.netError = "" }
                                                     else root.netError = "a wifi password has at least 8 characters"
                                         onCancelled: root.pskFor = ""
                                     }
-                                    Btn { id: showPsk; text: "show"; hue: Theme.faint; on: root.pskShown; onClicked: root.pskShown = !root.pskShown }
-                                    Btn { text: "join"; hue: Theme.blue; on: psk.text.length >= 8; onClicked: psk.accepted() }
+                                    Btn { id: showPsk; text: root.pskShown ? "Hide" : "Show"; on: root.pskShown; hue: Theme.ink; onClicked: root.pskShown = !root.pskShown }
+                                    Btn { text: "Join"; hue: Theme.success; on: psk.text.length >= 8; onClicked: psk.accepted() }
                                 }
                             }
                         }
                         Mono {
                             visible: root.netError !== ""
                             Layout.fillWidth: true
-                            text: "[!!] " + root.netError
-                            color: Theme.orange; font.pixelSize: Math.round(Theme.small * root.k); wrapMode: Text.Wrap
+                            text: root.netError
+                            color: Theme.danger; font.pixelSize: Math.round(Theme.small * root.k); wrapMode: Text.Wrap
                         }
                         Mono {
-                            text: "⏎ / click: connect · profiles go to their own adapter, else [on …] · del: forget"
+                            text: "⏎ / click: connect · profiles go to their own adapter, else to the one shown on the right · del: forget"
                             color: Theme.faint; font.pixelSize: Math.round(Theme.label * root.k); Layout.topMargin: 6; Layout.fillWidth: true; wrapMode: Text.Wrap
                         }
                     }
@@ -946,17 +1161,15 @@ Scope {
                             Layout.fillWidth: true
                             Label { text: "BT // " + (root.bt?.name ?? "no adapter") }
                             Item { Layout.fillWidth: true }
-                            Btn {
+                            Toggle {
                                 visible: !!root.bt
-                                text: root.bt?.enabled ? "bt on" : "bt off"
-                                hue: Theme.cyan
+                                text: "bluetooth"
                                 on: root.bt?.enabled ?? false
                                 onClicked: root.bt.enabled = !root.bt.enabled
                             }
                             Btn {
                                 visible: root.bt?.enabled ?? false
-                                text: root.bt?.discovering ? "scanning…" : "scan"
-                                hue: Theme.blue
+                                text: root.bt?.discovering ? "Scanning…" : "Scan"
                                 on: root.bt?.discovering ?? false
                                 onClicked: root.bt.discovering = !root.bt.discovering
                             }
@@ -985,7 +1198,7 @@ Scope {
                                          : connecting ? "connecting…"
                                          : modelData.paired ? "paired" : "new")
                                 current: modelData.connected
-                                hue: modelData.connected ? Theme.ink : modelData.paired ? Theme.cyan : Theme.muted
+                                hue: modelData.connected || modelData.paired ? Theme.ink : Theme.muted
                                 action: modelData.pairing ? "cancel"
                                       : modelData.paired ? (root.armed === "bt:" + modelData.address ? "sure?" : "forget") : ""
                                 onClicked: {
@@ -1042,7 +1255,6 @@ Scope {
                                     navKey: modelData.id
                                     name: modelData.name; note: modelData.note
                                     on: Settings.shown(modelData.id)
-                                    hue: Theme.red
                                     onToggled: Settings.toggle(modelData.id)
                                 }
                             }
@@ -1056,9 +1268,8 @@ Scope {
                                 readonly property var styles: modelData.kind === "pill" ? Settings.pillStyles : modelData.kind === "strip" ? Settings.stripStyles : Settings.barLayouts
                                 readonly property string cur: modelData.kind === "pill" ? Settings.pillStyle : modelData.kind === "strip" ? Settings.stripStyle : Settings.barLayout
                                 navKey: "look:" + modelData.kind
-                                name: modelData.name + "  [" + cur + "]  " + (styles.findIndex(x => x.id === cur) + 1) + "/" + styles.length
+                                name: modelData.name + "  ·  " + cur + "  " + (styles.findIndex(x => x.id === cur) + 1) + "/" + styles.length
                                 note: (styles.find(x => x.id === cur) ?? {}).note ?? ""
-                                hue: Theme.red
                                 onClicked: Settings.nextStyle(modelData.kind)
                             }
                         }
@@ -1076,7 +1287,6 @@ Scope {
                                     navKey: modelData.id
                                     name: modelData.name.toLowerCase(); note: modelData.note
                                     on: Settings.shown(modelData.id)
-                                    hue: Theme.aqua
                                     onToggled: Settings.toggle(modelData.id)
                                 }
                             }
@@ -1090,8 +1300,8 @@ Scope {
                                 navKey: "srv:" + modelData.name
                                 readonly property var live: (Feeds.srv.hosts ?? []).find(h => h.name === modelData.name) ?? null
                                 name: modelData.name
-                                note: modelData.host + (live ? (live.up ? "  ● " + Math.round(live.ms) + "ms" : "  ● down") : "")
-                                hue: live ? (live.up ? Theme.aqua : Theme.orange) : Theme.ink
+                                note: modelData.host + (live ? (live.up ? "  " + Math.round(live.ms) + " ms" : "  down") : "")
+                                hue: live ? (live.up ? Theme.success : Theme.danger) : Theme.ink
                                 action: root.armed === "srv:" + modelData.name ? "sure?" : "remove"
                                 onClicked: { newName.text = modelData.name; newHost.text = modelData.host; newHost.focusIn() }
                                 onActionClicked: { if (root.confirm("srv:" + modelData.name)) Feeds.unsetConf("srv", modelData.name) }
@@ -1102,7 +1312,7 @@ Scope {
                             spacing: 6
                             Field { id: newName; placeholder: "name"; Layout.preferredWidth: Math.round(120 * root.k); Layout.fillWidth: false; onAccepted: newHost.focusIn(); onCancelled: text = "" }
                             Field { id: newHost; placeholder: "host  or  host:port"; onAccepted: nookTab.addHost(); onCancelled: text = "" }
-                            Btn { text: (Feeds.conf.srv ?? []).some(h => h.name === newName.text.trim()) ? "save" : "add"; hue: Theme.aqua; onClicked: nookTab.addHost() }
+                            Btn { text: (Feeds.conf.srv ?? []).some(h => h.name === newName.text.trim()) ? "Save" : "Add"; hue: Theme.success; onClicked: nookTab.addHost() }
                         }
 
                         Label { text: "WX // PLACE" }
@@ -1113,18 +1323,17 @@ Scope {
                                 id: place
                                 text: Feeds.conf.weather?.location ?? ""
                                 placeholder: "city, ~landmark or airport · empty = by IP"
-                                hue: Theme.gold
                                 onAccepted: Feeds.setConf("weather", "location", text.trim())
                                 onCancelled: text = Feeds.conf.weather?.location ?? ""
                             }
-                            Btn { text: "set"; hue: Theme.gold; onClicked: place.accepted() }
+                            Btn { text: "Set"; onClicked: place.accepted() }
                         }
 
                         Mono {
                             visible: Feeds.confError !== ""
                             Layout.fillWidth: true
-                            text: "[!!] " + Feeds.confError
-                            color: Theme.orange; font.pixelSize: Math.round(Theme.small * root.k); wrapMode: Text.Wrap
+                            text: Feeds.confError
+                            color: Theme.danger; font.pixelSize: Math.round(Theme.small * root.k); wrapMode: Text.Wrap
                         }
                         Mono {
                             Layout.fillWidth: true
@@ -1169,22 +1378,21 @@ Scope {
                                 }
                                 Layout.fillWidth: true
                                 implicitHeight: Math.round(26 * root.k)
-                                radius: Theme.radiusSm
-                                color: tArea.containsMouse || activeFocus ? Theme.bg300 : "transparent"
-                                border.width: activeFocus ? 2 : 0
-                                border.color: Theme.cyan
+                                radius: Theme.radius
+                                color: tArea.containsMouse ? Theme.bg200 : Theme.alpha(Theme.bg200, 0)
+                                border.width: activeFocus ? Theme.focusRing : 0
+                                border.color: Theme.focus
                                 RowLayout {
                                     anchors { fill: parent; leftMargin: 6; rightMargin: 6 }
                                     spacing: 8
-                                    Mono { text: "[" + String(trow.index + 1).padStart(2, "0") + "]"; color: Theme.faint }
+                                    Mono { text: trow.index + 1; color: Theme.faint; font.pixelSize: Math.round(Theme.small * root.k); Layout.preferredWidth: Math.round(14 * root.k) }
                                     IconImage { source: trow.modelData.icon; implicitSize: Math.round(16 * root.k) }
                                     Mono {
                                         text: (trow.modelData.title || trow.modelData.tooltipTitle || trow.modelData.id).toLowerCase()
-                                        color: Theme.amber
-                                        Layout.maximumWidth: Math.round(200 * root.k)
+                                        color: Theme.ink
+                                        Layout.fillWidth: true
                                     }
-                                    Mono { text: ".".repeat(80); color: Theme.faint; Layout.fillWidth: true; clip: true; elide: Text.ElideNone }
-                                    Mono { text: trow.modelData.status === Status.NeedsAttention ? "needs you" : trow.modelData.id.toLowerCase(); color: trow.modelData.status === Status.NeedsAttention ? Theme.orange : Theme.muted; font.pixelSize: Math.round(Theme.small * root.k); Layout.maximumWidth: Math.round(120 * root.k) }
+                                    Mono { text: trow.modelData.status === Status.NeedsAttention ? "needs you" : trow.modelData.id.toLowerCase(); color: trow.modelData.status === Status.NeedsAttention ? Theme.warning : Theme.faint; font.pixelSize: Math.round(Theme.small * root.k); Layout.maximumWidth: Math.round(120 * root.k) }
                                 }
                                 MouseArea {
                                     id: tArea

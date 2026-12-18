@@ -252,10 +252,12 @@ style=Fusion
 for d in /usr/lib64/qt6/plugins/styles /usr/lib/qt6/plugins/styles /usr/lib/*/qt6/plugins/styles; do
   ls "$d"/breeze6.so >/dev/null 2>&1 && { style=Breeze; break; }
 done
-# JetBrains Mono for every piece of UI (design system); qt6ct needs absolute paths, so this
-# file is written, not linked
-font="JetBrains Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
-fixed=$font
+# Geist for the interface, JetBrains Mono for fixed-width text (design system: mono only for
+# terminals and ASCII art); qt6ct needs absolute paths, so this file is written, not linked
+ui=Geist
+fc-list : family 2>/dev/null | grep -qx Geist || ui="Noto Sans"
+font="$ui,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+fixed="JetBrains Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
 # the palette's icons when they were built above, else Plasma's icon theme, else the first one installed
 icons=""
 [ -d "$XDG_DATA_HOME/icons/$ICONS" ] && icons=$ICONS

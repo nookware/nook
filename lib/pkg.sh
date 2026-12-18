@@ -3,7 +3,7 @@
 #   pkg_default PART…     the ids picked by default for those parts
 #   pkg_names ID…         this distro's package names for them (@specials included)
 #   pkg_installed ID      true when all of its packages are there
-#   pkg_install ID…       installs them (sudo); @vt323 is downloaded, other @… are left to the caller
+#   pkg_install ID…       installs them (sudo); @geist is downloaded, other @… are left to the caller
 # A PART is tile.<part>, shell.<tool>, or tile / shell for all of theirs.
 
 PKG_TSV="$REPO/lib/packages.tsv"
@@ -33,9 +33,9 @@ pkg_names() {
     index(ids, " " $1 " ") && $col != "-" { print $col }' "$PKG_TSV" | tr ' ' '\n' | sed '/^$/d'
 }
 
-pkg_has_name() {  # one distro package name, or @vt323
+pkg_has_name() {  # one distro package name, or @geist
   case "$1" in
-    @vt323) fc-list 2>/dev/null | grep VT323 >/dev/null ;;
+    @geist) fc-list : family 2>/dev/null | grep -qx 'Geist' ;;
     @quickshell) have qs ;;
     @lazygit) have lazygit ;;
     @opencode) have opencode ;;
@@ -56,11 +56,11 @@ pkg_installed() {
   for n in $names; do pkg_has_name "$n" || return 1; done
 }
 
-# Installs the distro packages and VT323; prints the other @specials for the caller to handle.
+# Installs the distro packages and Geist; prints the other @specials for the caller to handle.
 pkg_install() {
   local names=() n special=()
   while read -r n; do
-    case "$n" in @vt323) special+=(vt323) ;; @*) echo "${n#@}" ;; *) names+=("$n") ;; esac
+    case "$n" in @geist) special+=(geist) ;; @*) echo "${n#@}" ;; *) names+=("$n") ;; esac
   done < <(pkg_names "$@")
   if [ ${#names[@]} -gt 0 ]; then
     case "$(distro_family)" in
@@ -75,11 +75,11 @@ pkg_install() {
       *)      warn "unknown distro; install by hand: ${names[*]}" ;;
     esac
   fi
-  if [ ${#special[@]} -gt 0 ] && ! fc-list 2>/dev/null | grep VT323 >/dev/null; then
+  if [ ${#special[@]} -gt 0 ] && ! pkg_has_name @geist; then
     local fontdir="$XDG_DATA_HOME/fonts/nook"
     mkdir -p "$fontdir"
-    curl -fsSL -o "$fontdir/VT323-Regular.ttf" \
-      https://raw.githubusercontent.com/google/fonts/main/ofl/vt323/VT323-Regular.ttf \
-      && fc-cache -f "$fontdir" >/dev/null && ok "VT323" >&2 || warn "could not fetch VT323; headings fall back to JetBrains Mono"
+    curl -fsSL -o "$fontdir/Geist[wght].ttf" \
+      'https://raw.githubusercontent.com/google/fonts/main/ofl/geist/Geist%5Bwght%5D.ttf' \
+      && fc-cache -f "$fontdir" >/dev/null && ok "Geist" >&2 || warn "could not fetch Geist; the shell falls back to the default sans"
   fi
 }
