@@ -621,17 +621,24 @@ Scope {
                         RowLayout {
                             Layout.fillWidth: true
                             Layout.topMargin: 4
+                            spacing: 0
                             Repeater {
+                                id: wxNext
                                 model: Feeds.weather.next ?? []
+                                // the slots span the whole panel: first flush left, last flush right
                                 ColumnLayout {
                                     required property var modelData
+                                    required property int index
+                                    readonly property int al: index === 0 ? Qt.AlignLeft
+                                        : index === wxNext.count - 1 ? Qt.AlignRight : Qt.AlignHCenter
                                     Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
                                     spacing: 1
-                                    Mono { Layout.alignment: Qt.AlignHCenter; text: modelData.h + "h"; color: Theme.faint; font.pixelSize: Theme.label }
-                                    Text { Layout.alignment: Qt.AlignHCenter; text: modelData.sym; color: root.hue(modelData.hue); font.pixelSize: 18 }
-                                    Mono { Layout.alignment: Qt.AlignHCenter; text: modelData.t + "°"; color: Theme.ink }
+                                    Mono { Layout.alignment: parent.al; text: modelData.h + "h"; color: Theme.faint; font.pixelSize: Theme.label }
+                                    Text { Layout.alignment: parent.al; text: modelData.sym; color: root.hue(modelData.hue); font.pixelSize: 18 }
+                                    Mono { Layout.alignment: parent.al; text: modelData.t + "°"; color: Theme.ink }
                                     Mono {
-                                        Layout.alignment: Qt.AlignHCenter
+                                        Layout.alignment: parent.al
                                         text: modelData.rain + "%"
                                         color: modelData.rain >= 50 ? Theme.blue : Theme.faint
                                         font.pixelSize: Theme.label
