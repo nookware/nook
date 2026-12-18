@@ -635,6 +635,8 @@ Scope {
                                         : index === wxNext.count - 1 ? Qt.AlignRight : Qt.AlignHCenter
                                     Layout.fillWidth: true
                                     Layout.preferredWidth: 1
+                                    // a layout's max width defaults to its content's; lift it or fillWidth does nothing
+                                    Layout.maximumWidth: Number.POSITIVE_INFINITY
                                     spacing: 1
                                     Mono { Layout.alignment: parent.al; text: modelData.h + "h"; color: Theme.faint; font.pixelSize: Theme.label }
                                     // fixed height: weather glyphs come from different fallback fonts with different line heights
