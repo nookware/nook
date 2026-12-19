@@ -1,9 +1,10 @@
 #!/usr/bin/python3 -I
-"""nook-wired — wired NetworkManager profiles for the control center's net tab.
+"""nook-wired — wired and VPN NetworkManager profiles for the control center's net tab.
 
-  nook-wired list               devices and profiles as one JSON object
-  nook-wired up UUID [DEVICE]   activate a profile; a profile bound to a MAC address or an
-                                interface name goes to that adapter, any other to DEVICE
+  nook-wired list               devices, wired profiles and VPN profiles as one JSON object
+  nook-wired up UUID [DEVICE]   activate a profile; a wired profile bound to a MAC address or an
+                                interface name goes to that adapter, any other to DEVICE; a VPN
+                                profile (WireGuard or a NetworkManager VPN plugin) ignores DEVICE
   nook-wired down UUID          deactivate a profile
 
 Container links (veth*) and unmanaged devices are left out. Errors go to stderr as one line,
@@ -23,6 +24,9 @@ UUID_PATTERN = re.compile(r"^[0-9a-fA-F-]{36}$")
 DEVICE_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,15}$")
 NMCLI_TIMEOUT_SECONDS = 20
 PROFILE_FIELDS = ("connection.id", "connection.interface-name", "802-3-ethernet.mac-address", "ipv4.method", "ipv4.addresses")
+VPN_TYPES = ("wireguard", "vpn")
+VPN_FIELDS = "connection.id,ipv4.never-default,ipv6.never-default,wireguard.peers,vpn.service-type,vpn.data,IP4.ADDRESS"
+DEFAULT_ROUTES = {"ipv4": "0.0.0.0/0", "ipv6": "::/0"}
 
 
 class WiredError(Exception):
@@ -154,20 +158,135 @@ def list_profiles(devices: list[dict]) -> list[dict]:
     return profiles
 
 
-def profile_up(uuid: str, device: str | None) -> None:
-    """Activate a profile on its bound adapter, or on the given one.
+def read_fields(uuid: str, fields: str) -> dict[str, str]:
+    """Read named fields of one profile, by name rather than by position.
+
+    `nmcli -g` prints fields in its own section order, not the requested one, so this uses
+    `-t -f`, which prints `field:value` per line. Multi-valued fields (IP4.ADDRESS[1], …) keep
+    only their first value.
 
     Args:
         uuid: Profile UUID.
-        device: Adapter for profiles not bound to one.
+        fields: Comma-separated nmcli field names.
+
+    Returns:
+        Field name (without [n]) to value.
+    """
+    values: dict[str, str] = {}
+    for line in run_nmcli(["-t", "-f", fields, "connection", "show", "uuid", uuid]).splitlines():
+        key, _, value = line.partition(":")
+        values.setdefault(key.split("[")[0], value.strip())
+    return values
+
+
+def vpn_kind(values: dict[str, str]) -> str:
+    """Name the VPN technology of a profile: wireguard, openvpn, vpnc, ….
+
+    Args:
+        values: Output of `read_fields` for a VPN profile.
+
+    Returns:
+        A short lower-case name.
+    """
+    service = values.get("vpn.service-type", "")
+    if service and service != "--":
+        return service.rsplit(".", 1)[-1].lower()
+    return "wireguard"
+
+
+def vpn_full_tunnel(values: dict[str, str]) -> list[str]:
+    """Tell which address families a VPN profile sends all their traffic through.
+
+    WireGuard: a peer allows 0.0.0.0/0 or ::/0 and the family isn't marked never-default.
+    NetworkManager VPN plugins: the family isn't marked never-default.
+
+    Args:
+        values: Output of `read_fields` for a VPN profile.
+
+    Returns:
+        The families ("ipv4", "ipv6") that go through the tunnel by default.
+    """
+    peers = values.get("wireguard.peers", "")
+    families = []
+    for family, route in DEFAULT_ROUTES.items():
+        if values.get(f"{family}.never-default") == "yes":
+            continue
+        if vpn_kind(values) == "wireguard":
+            allowed = re.findall(r"allowed-ips=(\S+)", peers)
+            if not any(route in entry.split(";") for entry in allowed):
+                continue
+        families.append(family)
+    return families
+
+
+def vpn_endpoint(values: dict[str, str]) -> str:
+    """Find the server a VPN profile connects to, without its port.
+
+    Args:
+        values: Output of `read_fields` for a VPN profile.
+
+    Returns:
+        A host name or address, or an empty string.
+    """
+    match = re.search(r"endpoint=(\S+)", values.get("wireguard.peers", ""))
+    if not match:
+        match = re.search(r"(?:remote|gateway)\s*=\s*([^,\s]+)", values.get("vpn.data", ""))
+    if not match:
+        return ""
+    host = match.group(1)
+    if host.startswith("["):
+        return host[1:].split("]")[0]
+    return host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+
+
+def list_vpns() -> list[dict]:
+    """List the VPN profiles: WireGuard and NetworkManager VPN plugins.
+
+    Returns:
+        One dict per profile: uuid, name, kind, state ("activated", "activating", … or ""),
+        full (families routed through the tunnel), endpoint, address (IPv4 while active).
+    """
+    states = {}
+    for line in run_nmcli(["-t", "-f", "UUID,STATE", "connection", "show", "--active"]).splitlines():
+        fields = split_terse(line)
+        if len(fields) >= 2:
+            states[fields[0]] = fields[1]
+    vpns = []
+    for line in run_nmcli(["-t", "-f", "UUID,TYPE", "connection", "show"]).splitlines():
+        fields = split_terse(line)
+        if len(fields) < 2 or fields[1] not in VPN_TYPES:
+            continue
+        values = read_fields(fields[0], VPN_FIELDS)
+        vpns.append({
+            "uuid": fields[0],
+            "name": values.get("connection.id", ""),
+            "kind": vpn_kind(values),
+            "state": states.get(fields[0], ""),
+            "full": vpn_full_tunnel(values),
+            "endpoint": vpn_endpoint(values),
+            "address": values.get("IP4.ADDRESS", "").split("/")[0],
+        })
+    vpns.sort(key=lambda vpn: vpn["name"].lower())
+    return vpns
+
+
+def profile_up(uuid: str, device: str | None) -> None:
+    """Activate a VPN profile, or a wired profile on its bound adapter or the given one.
+
+    Args:
+        uuid: Profile UUID.
+        device: Adapter for wired profiles not bound to one.
 
     Raises:
         WiredError: On bad input, a missing adapter, or an nmcli failure.
     """
+    if any(vpn["uuid"] == uuid for vpn in list_vpns()):
+        run_nmcli(["connection", "up", "uuid", uuid])
+        return
     devices = list_devices()
     profile = next((profile for profile in list_profiles(devices) if profile["uuid"] == uuid), None)
     if profile is None:
-        raise WiredError("no such wired profile")
+        raise WiredError("no such wired or VPN profile")
     if profile["bound"] == "missing":
         raise WiredError(f"{profile['name']}: its adapter isn't plugged in")
     target = profile["bound"] or device
@@ -204,7 +323,7 @@ def main(arguments: list[str]) -> int:
     try:
         if command == "list" and len(arguments) == 1:
             devices = list_devices()
-            print(json.dumps({"devices": devices, "profiles": list_profiles(devices)}))
+            print(json.dumps({"devices": devices, "profiles": list_profiles(devices), "vpns": list_vpns()}))
         elif command in ("up", "down") and len(arguments) in (2, 3) and UUID_PATTERN.match(arguments[1]):
             if command == "up":
                 profile_up(arguments[1], arguments[2] if len(arguments) == 3 else None)

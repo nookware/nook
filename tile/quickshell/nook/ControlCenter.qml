@@ -1,7 +1,7 @@
 // The control center: everything extra, in the launcher's style, above the clock on the bar's right.
 //   [ cal ]    the month (today, days with events marked) and the events of a day / the next ones
 //   [ audio ]  output and input device, volume, mute, a mixer per app
-//   [ net ]    wired links and their profiles (bin/nook-wired), wifi on/off and networks
+//   [ net ]    wired links and their profiles, VPNs (both bin/nook-wired), wifi on/off and networks
 //   [ bt ]     bluetooth on/off, scan, devices with connect and battery
 //   [ apps ]   background apps (the tray) as a list, and what's playing
 //   [ wx ]     the weather: now, the next hours, three days, the place (bin/nook-feed weather)
@@ -82,6 +82,7 @@ Scope {
     readonly property string wiredBin: Quickshell.env("HOME") + "/.local/bin/nook-wired"
     property var wired: []                // {dev, state, profile, mac, cable}
     property var profiles: []             // {uuid, name, active, bound, method, address}
+    property var vpns: []                 // {uuid, name, kind, state, full: ["ipv4", "ipv6"], endpoint, address}
     property string wiredTarget: ""
     property string wiredBusy: ""         // uuid being switched
     readonly property var cabled: root.wired.filter(d => d.cable)
@@ -98,6 +99,21 @@ Scope {
         if (p.bound === "missing") return "adapter not here  " + ip;
         return (p.bound ? "→ " + p.bound + "  " : "") + ip;
     }
+    function vpnNote(v) {
+        const traffic = v.full.length === 2 ? "all traffic" : v.full.length ? "all " + v.full[0] : "split";
+        if (root.wiredBusy === v.uuid) return "switching…  " + traffic;
+        if (v.state === "activating") return "connecting…  " + traffic;
+        if (v.state === "activated") return "on  " + traffic + (v.address ? "  " + v.address : "");
+        return v.kind + "  " + traffic;
+    }
+    // VPNs go through nook-wired too: up / down by uuid, no adapter
+    function vpnToggle(v) {
+        if (root.wiredBusy !== "") return;
+        root.netError = "";
+        root.wiredBusy = v.uuid;
+        wiredAct.command = [root.wiredBin, v.state === "" ? "up" : "down", v.uuid];
+        wiredAct.running = true;
+    }
     function wiredProfile(p) {
         root.netError = "";
         root.wiredBusy = p.uuid;
@@ -113,6 +129,7 @@ Scope {
                     const j = JSON.parse(this.text);
                     root.wired = j.devices;
                     root.profiles = j.profiles;
+                    root.vpns = j.vpns ?? [];
                 } catch (e) {}
             }
         }
@@ -1054,6 +1071,24 @@ Scope {
                                     if (missing && !current) root.netError = modelData.name + ": its adapter isn't plugged in";
                                     else if (root.wiredBusy === "") root.wiredProfile(modelData);
                                 }
+                            }
+                        }
+
+                        Label { text: "NET // VPN · " + root.vpns.length; visible: root.vpns.length > 0 }
+                        Repeater {
+                            model: root.vpns
+                            Row {
+                                required property var modelData
+                                readonly property bool up: modelData.state === "activated"
+                                navKey: "vpn:" + modelData.uuid
+                                name: modelData.name
+                                note: root.vpnNote(modelData)
+                                current: up
+                                hue: up ? Theme.ink : modelData.state !== "" ? Theme.amber : Theme.blue
+                                action: modelData.state === "" ? "connect" : "disconnect"
+                                actionHue: modelData.state === "" ? Theme.blue : Theme.orange
+                                onClicked: actionClicked()
+                                onActionClicked: root.vpnToggle(modelData)
                             }
                         }
 
