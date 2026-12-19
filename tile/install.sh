@@ -165,6 +165,7 @@ else
   rm -rf "$new"; mkdir -p "$new"
   for d in hypr quickshell kitty mako qt satty systemd; do cp -rL "$TILE/$d" "$new/$d"; done
   install -Dm755 "$TILE/bin/nook-lockclock" "$new/bin/nook-lockclock"
+  install -Dm755 "$TILE/bin/nook-host" "$new/bin/nook-host"
   python3 -I "$REPO/lib/recolor.py" --from ramen --to "$palette" "$new" >/dev/null
   if have rsync; then rsync -a --delete-after --delay-updates "$new/" "$TSRC/"; rm -rf "$new"
   else rm -rf "$TSRC"; mv "$new" "$TSRC"
@@ -221,6 +222,7 @@ if on lock; then
   link "$TSRC/hypr/hyprlock.conf"  "$CFG/hypr/hyprlock.conf"
   link "$TSRC/hypr/hypridle.conf"  "$CFG/hypr/hypridle.conf"
   link "$TSRC/bin/nook-lockclock"  "$HOME/.local/bin/nook-lockclock"
+  link "$TSRC/bin/nook-host"       "$HOME/.local/bin/nook-host"
   ok "hyprlock, hypridle"
 fi
 

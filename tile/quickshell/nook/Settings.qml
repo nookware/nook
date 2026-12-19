@@ -12,6 +12,7 @@ Singleton {
     // every part that can be switched off: id, name in the list, what it is
     readonly property var bar: [
         { id: "bar.start",      name: "λ nook",     note: "menu button" },
+        { id: "bar.host",       name: "host",       note: "which PC this is" },
         { id: "bar.workspaces", name: "workspaces", note: "1–9 squares" },
         { id: "bar.title",      name: "window",     note: "app and title" },
         { id: "bar.clock",      name: "clock",      note: "kb, battery; opens control" },

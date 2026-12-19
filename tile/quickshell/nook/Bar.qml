@@ -1,5 +1,5 @@
 // The bar: a 28px strip flush on the bottom edge, its modules as bar items inside it (Ramen Sign).
-//   λ nook · workspaces | app  title ························· cpu ▁▃▅ · mem | ■ 19:42 date ▬ · ⏻
+//   λ nook · host · workspaces | app  title ························· cpu ▁▃▅ · mem | ■ 19:42 date ▬ · ⏻
 // The clock pill is also the control center's button: sound, net, bluetooth, the tray apps and the
 // nook tab sit behind it (ControlCenter.qml).
 import Quickshell
@@ -63,6 +63,22 @@ Scope {
     readonly property bool charging: batt.state === UPowerDeviceState.Charging || batt.state === UPowerDeviceState.FullyCharged
     readonly property color battHue: charging ? Theme.success : pct <= 0.15 ? Theme.danger : pct <= 0.3 ? Theme.warning : Theme.ink
     readonly property color kbHue: kb === "de" ? Theme.gold : Theme.aqua
+
+    // ── which PC this is: the short hostname in its own hue. The same hash and hue list as
+    //    bin/nook-host (the lock screen's user@host line): keep the two in step. Red (λ nook
+    //    sits next to it) and cyan (focus) are left out. ──
+    property string host: ""
+    readonly property var hostHues: [Theme.rose, Theme.orange, Theme.gold, Theme.aqua, Theme.blue, Theme.amber, Theme.cream]
+    readonly property color hostHue: {
+        let h = 0;
+        for (let i = 0; i < host.length; i++) h = (h * 31 + host.charCodeAt(i)) % 1000003;
+        return hostHues[h % hostHues.length];
+    }
+    Process {
+        running: true
+        command: ["cat", "/proc/sys/kernel/hostname"]
+        stdout: StdioCollector { onStreamFinished: root.host = this.text.trim().split(".")[0] }
+    }
 
     // Hyprland 0.57 takes Lua dispatchers over IPC
     function dispatch(lua) { Quickshell.execDetached(["hyprctl", "dispatch", lua]) }
@@ -272,14 +288,14 @@ Scope {
             //    place() moves each module into its row in order. Modules a layout leaves out wait
             //    in the hidden pool. ──
             readonly property var layouts: ({
-                split:  { left: ["start", "ws", "title"], center: [], right: ["cpu", "clock", "power"] },
-                center: { left: ["start", "title"], center: ["ws"], right: ["cpu", "clock", "power"] },
-                clock:  { left: ["start", "ws", "title"], center: ["clock"], right: ["cpu", "power"] },
-                island: { left: [], center: ["start", "ws", "clock", "power"], right: [] },
-                corner: { left: ["start", "ws", "clock", "power", "title"], center: [], right: ["cpu"] }
+                split:  { left: ["start", "host", "ws", "title"], center: [], right: ["cpu", "clock", "power"] },
+                center: { left: ["start", "host", "title"], center: ["ws"], right: ["cpu", "clock", "power"] },
+                clock:  { left: ["start", "host", "ws", "title"], center: ["clock"], right: ["cpu", "power"] },
+                island: { left: [], center: ["start", "host", "ws", "clock", "power"], right: [] },
+                corner: { left: ["start", "host", "ws", "clock", "power", "title"], center: [], right: ["cpu"] }
             })
             function place() {
-                const pills = { start: startPill, ws: wsPill, title: titlePill, cpu: cpuPill, clock: clockPill, power: powerPill };
+                const pills = { start: startPill, host: hostPill, ws: wsPill, title: titlePill, cpu: cpuPill, clock: clockPill, power: powerPill };
                 const l = layouts[Settings.barLayout] ?? layouts.split;
                 for (const k in pills) pills[k].parent = pool;
                 for (const [row, ids] of [[leftRow, l.left], [centerRow, l.center], [rightRow, l.right]])
@@ -333,6 +349,13 @@ Scope {
                         Text { text: "λ"; color: startPill.onPill; font.family: Theme.font; font.pixelSize: Theme.title; font.weight: Font.DemiBold }
                         Text { text: "nook"; color: startPill.onPill; font.family: Theme.font; font.pixelSize: Theme.small; font.weight: Font.DemiBold }
                     }
+                }
+
+                // ── host: which PC this is, its name in its own hue (the lock screen shows the same) ──
+                Pill {
+                    id: hostPill
+                    visible: Settings.shown("bar.host") && root.host !== ""
+                    Label { text: root.host; color: root.hostHue; font.weight: Font.DemiBold }
                 }
 
                 // ── workspaces 1–9 as squares: on this screen = a 14px cyan bar, occupied = muted,
