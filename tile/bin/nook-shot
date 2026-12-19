@@ -33,9 +33,11 @@ else
 fi
 
 case "$mode" in
-  area)   geo=$(slurp -d -b '#0d0d0d88' -c '#45c8e6ff' -s '#45c8e622' -w 2) || exit 0
+  # no selection fill, and a beat for slurp's overlay to leave the screen: grim would bake its tint in
+  area)   geo=$(slurp -d -b '#0d0d0d88' -c '#45c8e6ff' -s '#00000000' -w 2) || exit 0
+          sleep 0.2
           grim -g "$geo" "$shot" ;;
-  window) geo=$(hyprctl activewindow -j | python3 -I -c 'import json,sys;w=json.load(sys.stdin);print(f"{w[\"at\"][0]},{w[\"at\"][1]} {w[\"size\"][0]}x{w[\"size\"][1]}")') || exit 1
+  window) geo=$(hyprctl activewindow -j | python3 -I -c 'import json,sys;w=json.load(sys.stdin);print("%d,%d %dx%d" % (*w["at"], *w["size"]))') || exit 1
           grim -g "$geo" "$shot" ;;
   screen) out=$(hyprctl monitors -j | python3 -I -c 'import json,sys;print([m["name"] for m in json.load(sys.stdin) if m["focused"]][0])')
           grim -o "$out" "$shot" ;;
