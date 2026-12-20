@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# nook-host — which PC is this? Prints the short hostname, its hue, or the lock-screen line.
+# Every host gets its own Ramen hue, picked from its name, so two PCs side by side differ at
+# a glance. The bar's host pill (quickshell/nook/Bar.qml, hostHue) uses the same hash: keep
+# HUES and the hash in step with it.
+#   nook-host          nobara-pc
+#   nook-host --hue    #4fd8cf
+#   nook-host --lock   Pango markup for hyprlock: λ user@<host in its hue> — locked
+set -euo pipefail
+
+# Ramen hues minus red (the λ nook accent sits right next to it) and cyan (kept for focus)
+HUES=("#ff7a5c" "#ff9a3c" "#ffc247" "#4fd8cf" "#62a5ff" "#ffb14a" "#ffd98f")
+
+host=$(cut -d. -f1 /proc/sys/kernel/hostname)
+
+hue() {
+  local h=0 i c
+  for ((i = 0; i < ${#host}; i++)); do
+    printf -v c '%d' "'${host:i:1}"
+    h=$(((h * 31 + c) % 1000003))
+  done
+  printf '%s\n' "${HUES[h % ${#HUES[@]}]}"
+}
+
+case ${1:-} in
+  --hue) hue ;;
+  --lock) printf 'λ %s@<span foreground="%s" weight="600">%s</span> — locked\n' "$USER" "$(hue)" "$host" ;;
+  "") printf '%s\n' "$host" ;;
+  *) echo "usage: nook-host [--hue|--lock]" >&2; exit 2 ;;
+esac
