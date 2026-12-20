@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # nook-lockclock — prints the time as the NOOK shadow-block font in Pango markup,
 # one fire → ice hue per row. hyprlock calls it from a cmd[] label.
+# `nook-lockclock ROW` (0–5) prints the same block with every other row invisible: hyprlock
+# gives a label one shadow colour, so the lock screen stacks six such labels, each glowing in
+# its row's hue, under the plain clock. The layout stays identical, so the glows line up.
 set -euo pipefail
+only="${1:-}"
 
 declare -A G=(
   [0]=' ██████╗ |██╔═████╗|██║██╔██║|████╔╝██║|╚██████╔╝| ╚═════╝ '
@@ -27,7 +31,11 @@ done
 
 out=""
 for r in 0 1 2 3 4 5; do
-  out+="<span foreground=\"${HUES[r]}\">${rows[r]}</span>"
+  if [ -n "$only" ] && [ "$r" != "$only" ]; then
+    out+="<span foreground=\"${HUES[r]}\" fgalpha=\"1\">${rows[r]}</span>"
+  else
+    out+="<span foreground=\"${HUES[r]}\">${rows[r]}</span>"
+  fi
   [ "$r" -lt 5 ] && out+=$'\n'
 done
 printf '%s\n' "$out"
