@@ -64,15 +64,14 @@ Scope {
     readonly property color battHue: charging ? Theme.success : pct <= 0.15 ? Theme.danger : pct <= 0.3 ? Theme.warning : Theme.ink
     readonly property color kbHue: kb === "de" ? Theme.gold : Theme.aqua
 
-    // ── which PC this is: the short hostname in its own hue. The same hash and hue list as
-    //    bin/nook-host (the lock screen's user@host line): keep the two in step. Red (λ nook
-    //    sits next to it) and cyan (focus) are left out. ──
+    // ── which PC this is: the short hostname in its own hue. bin/nook-host picks the hue (from
+    //    the name, or pinned in ~/.config/nook/host-hue), the same one the lock screen uses. ──
     property string host: ""
-    readonly property var hostHues: [Theme.rose, Theme.orange, Theme.gold, Theme.aqua, Theme.blue, Theme.amber, Theme.cream]
-    readonly property color hostHue: {
-        let h = 0;
-        for (let i = 0; i < host.length; i++) h = (h * 31 + host.charCodeAt(i)) % 1000003;
-        return hostHues[h % hostHues.length];
+    property color hostHue: Theme.ink
+    Process {
+        running: true
+        command: [Quickshell.env("HOME") + "/.local/bin/nook-host", "--hue"]
+        stdout: StdioCollector { onStreamFinished: { const c = this.text.trim(); if (c) root.hostHue = c; } }
     }
     Process {
         running: true
