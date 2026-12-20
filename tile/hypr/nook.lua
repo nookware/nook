@@ -249,17 +249,27 @@ hl.window_rule({ match = { class = "^steam$", title = "^(Friends List|Steam Sett
 -------------------------------------------------------------------------------
 -- workspaces: 1–9, they wander between screens
 -------------------------------------------------------------------------------
--- At login the screens show 1, 2 … from left to right. SUPER n brings workspace n to the focused
+-- At login the screens show 1, 2 … landscape screens first, then left to right, so the horizontal
+-- monitor starts on 1 even when a portrait one sits left of it. SUPER n brings workspace n to the focused
 -- screen. If n is showing on another screen, the two screens trade: that one gets the workspace
 -- you were on. A workspace belongs to no screen, so the numbers move with what you do. When a
 -- screen is unplugged its workspaces stay (Hyprland parks them on another screen) and SUPER n
 -- brings them back.
+-- width/height are the mode's; an odd transform turns the screen by 90° or 270°
+local function landscape(m)
+    local w, h = m.width or 0, m.height or 0
+    if (m.transform or 0) % 2 == 1 then w, h = h, w end
+    return w >= h
+end
+
 local function screens()
     local ms = {}
     for _, m in ipairs(hl.get_monitors()) do
         if not m.is_mirror then table.insert(ms, m) end
     end
     table.sort(ms, function(a, b)
+        local la, lb = landscape(a), landscape(b)
+        if la ~= lb then return la end
         if a.x ~= b.x then return a.x < b.x end
         return a.y < b.y
     end)
@@ -305,7 +315,7 @@ function nook_show_workspace(n, here)
     end
 end
 
--- at login: screen s (left to right) shows workspace s, the leftmost one keeps the focus
+-- at login: screen s (in the order above) shows workspace s, screen 1 keeps the focus
 hl.on("hyprland.start", function()
     local ms = screens()
     for s = math.min(#ms, 9), 1, -1 do nook_show_workspace(s, ms[s].name) end
